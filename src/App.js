@@ -50,6 +50,10 @@ const C = {
 // ── Subscription wall ─────────────────────────────────────────────────────────
 function SuscripcionVencida({ suscripcion, onLogout }) {
   const [loading, setLoading] = useState(false);
+  // Si ya tuvo una suscripción autorizada en MP, "vencido" es porque se le
+  // canceló el cobro (ver tuvo_suscripcion en /suscripcion/estado) — no es lo
+  // mismo que un trial agotado o un alta que nunca llegó a pagar.
+  const porCobroFallido = !!suscripcion?.tuvo_suscripcion;
   const handlePagar = async () => {
     setLoading(true);
     try {
@@ -68,7 +72,15 @@ function SuscripcionVencida({ suscripcion, onLogout }) {
       <div style={{ width: "100%", maxWidth: 440, background: C.surface, border: "1px solid " + C.border, borderRadius: 16, padding: 40, boxShadow: "0 4px 24px rgba(0,0,0,0.06)", textAlign: "center" }}>
         <Lock size={36} strokeWidth={1} color={C.accent} style={{ marginBottom: 16 }} />
         <div style={{ fontSize: 24, fontWeight: 800, color: C.accent, letterSpacing: "-1px", marginBottom: 4 }}>FAIM OBRAS</div>
-        <div style={{ fontSize: 12, color: C.muted, marginBottom: 28, fontFamily: "'IBM Plex Mono', monospace", letterSpacing: "2px" }}>ACTIVÁ TU SUSCRIPCIÓN</div>
+        <div style={{ fontSize: 12, color: C.muted, marginBottom: porCobroFallido ? 10 : 28, fontFamily: "'IBM Plex Mono', monospace", letterSpacing: "2px" }}>
+          {porCobroFallido ? "NO PUDIMOS COBRAR TU SUSCRIPCIÓN" : "ACTIVÁ TU SUSCRIPCIÓN"}
+        </div>
+        {porCobroFallido && (
+          <div style={{ fontSize: 13, color: C.muted, lineHeight: 1.5, marginBottom: 18, textAlign: "left" }}>
+            MercadoPago no pudo procesar el cobro y, tras varios reintentos automáticos, la
+            suscripción quedó cancelada. Para seguir usando FAIM OBRAS, suscribite de nuevo.
+          </div>
+        )}
         <div style={{ background: "#f0fdf4", border: "1px solid #bbf7d0", borderRadius: 10, padding: "16px 20px", marginBottom: 24 }}>
           <div style={{ fontSize: 28, fontWeight: 700, color: C.accent, fontFamily: "'IBM Plex Mono', monospace" }}>
             $ {(suscripcion?.precio_total || suscripcion?.precio_mensual || 57000).toLocaleString("es-AR")}
@@ -128,16 +140,23 @@ function AvisoPagoFallido({ suscripcion, onCerrar }) {
         </button>
         <AlertTriangle size={32} strokeWidth={1.5} color={C.red} style={{ marginBottom: 14 }} />
         <div style={{ fontSize: 17, fontWeight: 800, color: C.text, marginBottom: 8 }}>No pudimos cobrar tu suscripción</div>
+        <div style={{ fontSize: 13, color: C.muted, lineHeight: 1.5, marginBottom: 12 }}>
+          MercadoPago no pudo procesar el cobro de este mes
+          {suscripcion?.precio_total ? <> (<strong style={{ color: C.text }}>$ {Math.round(suscripcion.precio_total).toLocaleString("es-AR")}</strong>)</> : null}.
+          No tenés que hacer nada: alcanza con que tengas dinero disponible en la cuenta o
+          tarjeta asociada y MercadoPago va a reintentar el cobro solo, automáticamente, en los
+          próximos días.
+        </div>
         <div style={{ fontSize: 13, color: C.muted, lineHeight: 1.5, marginBottom: 20 }}>
-          MercadoPago no pudo procesar el cobro de este mes. Tenés unos días para regularizarlo
-          {suscripcion?.precio_total ? <> — el monto es <strong style={{ color: C.text }}>$ {Math.round(suscripcion.precio_total).toLocaleString("es-AR")}</strong></> : null}
-          . Si no se resuelve, la cuenta va a quedar deshabilitada hasta que se reactive el pago.
+          Si no se acredita en unos días, la cuenta va a quedar deshabilitada hasta que se
+          reactive el pago. Si preferís resolverlo ahora en vez de esperar el reintento automático,
+          podés reintentarlo manualmente:
         </div>
         <button onClick={handleReintentar} disabled={loading} className="btn btn-primary" style={{ width: "100%", padding: 11, justifyContent: "center", fontSize: 14, marginBottom: 8, background: loading ? C.border : C.accent2, opacity: loading ? 0.7 : 1 }}>
-          <CreditCard size={14} style={{ marginRight: 6 }} /> {loading ? "Procesando..." : "Reintentar el pago"}
+          <CreditCard size={14} style={{ marginRight: 6 }} /> {loading ? "Procesando..." : "Reintentar el pago ahora"}
         </button>
         <button onClick={onCerrar} style={{ width: "100%", background: "none", border: "none", color: C.muted, cursor: "pointer", fontSize: 12, padding: 6, fontFamily: "'Syne', sans-serif" }}>
-          Lo voy a revisar más tarde
+          Entendido
         </button>
       </div>
     </div>
