@@ -17,10 +17,11 @@ const fmt = n => "$ " + Math.round(n).toLocaleString("es-AR");
 
 function Badge({ plan }) {
   const colors = {
-    trial:     { bg:"#fffbeb", color:"#d97706", border:"#fde68a", label:"Trial" },
-    activo:    { bg:"#f0fdf4", color:"#059669", border:"#bbf7d0", label:"Activo" },
-    vencido:   { bg:"#fef2f2", color:"#ef4444", border:"#fecaca", label:"Vencido" },
-    cancelado: { bg:"#f1f5f9", color:"#64748b", border:"#e2e8f0", label:"Cancelado" },
+    trial:        { bg:"#fffbeb", color:"#d97706", border:"#fde68a", label:"Trial" },
+    activo:       { bg:"#f0fdf4", color:"#059669", border:"#bbf7d0", label:"Activo" },
+    pago_fallido: { bg:"#fff7ed", color:"#c2410c", border:"#fed7aa", label:"Pago fallido" },
+    vencido:      { bg:"#fef2f2", color:"#ef4444", border:"#fecaca", label:"Vencido" },
+    cancelado:    { bg:"#f1f5f9", color:"#64748b", border:"#e2e8f0", label:"Cancelado" },
   };
   const s = colors[plan] || colors.cancelado;
   return <span style={{ fontSize:11, fontWeight:700, padding:"3px 8px", borderRadius:20, background:s.bg, color:s.color, border:`1px solid ${s.border}` }}>{s.label}</span>;
@@ -1334,6 +1335,7 @@ export default function AdminPanel() {
               { label:"Total cuentas", value:stats.total_tenants ?? tenants.length, color:C.accent2 },
               { label:"En trial",      value:stats.en_trial ?? tenants.filter(t=>t.plan_estado==="trial").length, color:C.warn },
               { label:"Activos",       value:stats.activos  ?? tenants.filter(t=>t.plan_estado==="activo").length, color:C.green },
+              { label:"Pago fallido",  value:tenants.filter(t=>t.plan_estado==="pago_fallido").length, color:"#c2410c" },
               { label:"Vencidos",      value:stats.vencidos ?? tenants.filter(t=>t.plan_estado==="vencido").length, color:C.red },
               { label:"Tester",        value:stats.por_categoria?.tester ?? tenants.filter(t=>t.categoria==="tester").length, color:C.accent2 },
               { label:"Promo",         value:stats.por_categoria?.promo ?? tenants.filter(t=>t.categoria==="promo").length, color:C.warn },
@@ -1436,6 +1438,7 @@ export default function AdminPanel() {
                 <option value="todos">Todos los planes</option>
                 <option value="trial">Trial</option>
                 <option value="activo">Activo</option>
+                <option value="pago_fallido">Pago fallido</option>
                 <option value="vencido">Vencido</option>
               </select>
               <select value={filterCategoria} onChange={e=>setFilterCategoria(e.target.value)}
@@ -1483,6 +1486,20 @@ export default function AdminPanel() {
                           <button onClick={()=>cambiarPlan(t.id,"trial")}
                             style={{ padding:"7px 12px", fontSize:12, fontWeight:700, background:"#fffbeb", border:"1px solid #fde68a", color:C.warn, borderRadius:6, cursor:"pointer" }}>
                             Trial
+                          </button>
+                        )}
+                        {t.plan_estado !== "pago_fallido" && (
+                          <button onClick={()=>cambiarPlan(t.id,"pago_fallido")}
+                            style={{ padding:"7px 12px", fontSize:12, fontWeight:700, background:"#fff7ed", border:"1px solid #fed7aa", color:"#c2410c", borderRadius:6, cursor:"pointer" }}
+                            title="Muestra el popup de pago fallido, sin bloquear el acceso">
+                            Avisar pago
+                          </button>
+                        )}
+                        {t.plan_estado !== "vencido" && (
+                          <button onClick={()=>cambiarPlan(t.id,"vencido")}
+                            style={{ padding:"7px 12px", fontSize:12, fontWeight:700, background:"#fef2f2", border:"1px solid #fecaca", color:C.red, borderRadius:6, cursor:"pointer" }}
+                            title="Bloquea el acceso con la pantalla de suscripción vencida">
+                            Vencido
                           </button>
                         )}
                         <button onClick={()=>toggleActivo(t.id)}
@@ -1605,6 +1622,20 @@ export default function AdminPanel() {
                       <button onClick={()=>cambiarPlan(t.id,"trial")}
                         style={{ padding:"4px 10px", fontSize:11, fontWeight:700, background:"#fffbeb", border:"1px solid #fde68a", color:C.warn, borderRadius:6, cursor:"pointer" }}>
                         Trial
+                      </button>
+                    )}
+                    {t.plan_estado !== "pago_fallido" && (
+                      <button onClick={()=>cambiarPlan(t.id,"pago_fallido")}
+                        style={{ padding:"4px 10px", fontSize:11, fontWeight:700, background:"#fff7ed", border:"1px solid #fed7aa", color:"#c2410c", borderRadius:6, cursor:"pointer" }}
+                        title="Muestra el popup de pago fallido, sin bloquear el acceso">
+                        Avisar pago
+                      </button>
+                    )}
+                    {t.plan_estado !== "vencido" && (
+                      <button onClick={()=>cambiarPlan(t.id,"vencido")}
+                        style={{ padding:"4px 10px", fontSize:11, fontWeight:700, background:"#fef2f2", border:"1px solid #fecaca", color:C.red, borderRadius:6, cursor:"pointer" }}
+                        title="Bloquea el acceso con la pantalla de suscripción vencida">
+                        Vencido
                       </button>
                     )}
                     <button onClick={()=>toggleActivo(t.id)}

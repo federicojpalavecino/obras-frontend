@@ -101,6 +101,49 @@ function SuscripcionVencida({ suscripcion, onLogout }) {
   );
 }
 
+// ── Aviso de pago fallido (popup) ───────────────────────────────────────────
+// Para cuando MercadoPago no pudo cobrar la cuota y el estudio todavía tiene
+// unos días de gracia antes de pasar a "vencido" (que ya bloquea del todo,
+// ver SuscripcionVencida). Es un aviso, no un bloqueo: se puede cerrar y
+// vuelve a aparecer en la próxima sesión mientras el plan siga en
+// "pago_fallido" — no desaparece solo hasta que se regularice el cobro.
+function AvisoPagoFallido({ suscripcion, onCerrar }) {
+  const [loading, setLoading] = useState(false);
+  const handleReintentar = async () => {
+    setLoading(true);
+    try {
+      const res = await api.post('/suscripcion/crear');
+      const data = res.data;
+      if (data.init_point) window.location.href = data.init_point;
+      else if (data.ya_suscripto) { alert("Tu suscripción ya está activa en MercadoPago. Recargamos la página."); window.location.reload(); }
+      else alert("No se pudo generar el link de pago. Contactá a soporte.");
+    } catch (e) { alert(e.response?.data?.detail || "Error de conexión. Probá de nuevo o contactá a soporte."); }
+    setLoading(false);
+  };
+  return (
+    <div style={{ position: "fixed", inset: 0, background: "rgba(26,26,46,0.55)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20, zIndex: 9999 }}>
+      <div style={{ width: "100%", maxWidth: 420, background: C.surface, border: `1px solid ${C.border}`, borderRadius: 16, padding: 32, boxShadow: "0 8px 32px rgba(0,0,0,0.18)", position: "relative", fontFamily: "'Syne', sans-serif" }}>
+        <button onClick={onCerrar} aria-label="Cerrar" style={{ position: "absolute", top: 16, right: 16, background: "none", border: "none", cursor: "pointer", color: C.muted, lineHeight: 0 }}>
+          <X size={18} />
+        </button>
+        <AlertTriangle size={32} strokeWidth={1.5} color={C.red} style={{ marginBottom: 14 }} />
+        <div style={{ fontSize: 17, fontWeight: 800, color: C.text, marginBottom: 8 }}>No pudimos cobrar tu suscripción</div>
+        <div style={{ fontSize: 13, color: C.muted, lineHeight: 1.5, marginBottom: 20 }}>
+          MercadoPago no pudo procesar el cobro de este mes. Tenés unos días para regularizarlo
+          {suscripcion?.precio_total ? <> — el monto es <strong style={{ color: C.text }}>$ {Math.round(suscripcion.precio_total).toLocaleString("es-AR")}</strong></> : null}
+          . Si no se resuelve, la cuenta va a quedar deshabilitada hasta que se reactive el pago.
+        </div>
+        <button onClick={handleReintentar} disabled={loading} className="btn btn-primary" style={{ width: "100%", padding: 11, justifyContent: "center", fontSize: 14, marginBottom: 8, background: loading ? C.border : C.accent2, opacity: loading ? 0.7 : 1 }}>
+          <CreditCard size={14} style={{ marginRight: 6 }} /> {loading ? "Procesando..." : "Reintentar el pago"}
+        </button>
+        <button onClick={onCerrar} style={{ width: "100%", background: "none", border: "none", color: C.muted, cursor: "pointer", fontSize: 12, padding: 6, fontFamily: "'Syne', sans-serif" }}>
+          Lo voy a revisar más tarde
+        </button>
+      </div>
+    </div>
+  );
+}
+
 // ── Pantalla comercial post-registro ────────────────────────────────────────
 // Es la pantalla que convierte: se muestra UNA vez, apenas se crea la cuenta,
 // antes de entrar al sistema. Nada de reuniones acá — esa oferta se sacó del
@@ -738,6 +781,9 @@ export default function App() {
   const [tenant, setTenant] = useState(null);
   const [loading, setLoading] = useState(true);
   const [suscripcion, setSuscripcion] = useState(null);
+  // Se cierra por sesión (no queda en localStorage): mientras el pago siga
+  // sin regularizarse, vuelve a aparecer la próxima vez que entre.
+  const [avisoPagoCerrado, setAvisoPagoCerrado] = useState(false);
   const [clienteInfo, setClienteInfo] = useState(null);
   const [clienteToken, setClienteToken] = useState(null);
   const [estudioInfo, setEstudioInfo] = useState(null);
@@ -1194,6 +1240,8 @@ export default function App() {
   const mostrarAvisoReunion = tenant?.plan_estado === "activo" && !tenant?.reunion_slot && !reunionAgendada && !tenant?.es_demo;
   const banner = (suscripcion && suscripcion.en_trial ? <TrialBanner diasRestantes={suscripcion.dias_restantes} /> : null) ||
     (mostrarAvisoReunion ? <AvisoAgendarReunion token={localStorage.getItem("obras_token")} onAgendada={() => setReunionAgendada(true)} /> : null);
+  const avisoPago = (user && suscripcion && suscripcion.aviso_pago_fallido && !avisoPagoCerrado)
+    ? <AvisoPagoFallido suscripcion={suscripcion} onCerrar={() => setAvisoPagoCerrado(true)} /> : null;
 
   // Los dos portales van envueltos igual que el resto. Cuando el boundary
   // cubria solo las rutas de adentro, un error en el portal del personal
@@ -1219,6 +1267,7 @@ export default function App() {
       <BrowserRouter>
         <AnuncioBanner anuncio={anuncio} onClose={cerrarAnuncio} />
         {banner}
+        {avisoPago}
         <ErrorBoundary>
           <AppInner user={{ ...user, rol: estudioInfo.rol, nombre: estudioInfo.nombre, usuario: estudioInfo.usuario }} tenant={tenant} onLogout={handleLogout} onTenantUpdate={(data) => setTenant(t => ({...t, ...data}))} />
         </ErrorBoundary>
@@ -1230,6 +1279,7 @@ export default function App() {
     <BrowserRouter>
       <AnuncioBanner anuncio={anuncio} onClose={cerrarAnuncio} />
       {banner}
+      {avisoPago}
       <ErrorBoundary>
         <AppInner user={user} tenant={tenant} onLogout={handleLogout} onTenantUpdate={(data) => setTenant(t => ({...t, ...data}))} />
       </ErrorBoundary>
