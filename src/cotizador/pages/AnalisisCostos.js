@@ -49,7 +49,12 @@ export default function AnalisisCostos() {
   const [nombreEdit, setNombreEdit] = useState('');
   // Agregar líneas
   const [addMat, setAddMat] = useState({ material_id: '', cantidad: 1 });
-  const [addMO, setAddMO] = useState({ unidad_mo_id: '', horas: 1 });
+  const [addMO, setAddMO] = useState({ unidad_mo_id: '', horas: 1, pct: '' });
+  // 'horas' = como siempre. 'pct' = para gremios como herrería, donde se
+  // cotiza la mano de obra como un % del costo de materiales del ítem, no
+  // por horas: se calculan las horas equivalentes una sola vez, al cargarlo,
+  // contra el costo de materiales de ese momento — no es una fórmula viva.
+  const [modoMO, setModoMO] = useState('horas');
   const [addMaq, setAddMaq] = useState({ maquinaria_id: '', horas: 1 });
   const [editLinea, setEditLinea] = useState(null); // {tipo, id, valor}
 
@@ -178,11 +183,19 @@ export default function AnalisisCostos() {
     recargarDetalle();
   };
 
+  const moSeleccionadaParaAgregar = moList.find(m => String(m.id) === String(addMO.unidad_mo_id));
+  const montoMOPct = (modoMO === 'pct' && addMO.pct && moSeleccionadaParaAgregar)
+    ? (itemDetalle?.costo_materiales || 0) * parseFloat(addMO.pct) / 100 : null;
+  const horasMOPct = (montoMOPct != null && moSeleccionadaParaAgregar?.costo_hora > 0)
+    ? montoMOPct / moSeleccionadaParaAgregar.costo_hora : null;
+
   const handleAgregarMO = async () => {
-    if (!addMO.unidad_mo_id || !addMO.horas) return;
+    if (!addMO.unidad_mo_id) return;
+    const horas = modoMO === 'pct' ? horasMOPct : parseFloat(addMO.horas);
+    if (!horas || horas <= 0) return;
     try {
-      await api.post(`/analisis/items/${itemDetalle.id}/mo`, { unidad_mo_id: parseInt(addMO.unidad_mo_id), horas: parseFloat(addMO.horas) });
-      setAddMO({ unidad_mo_id: '', horas: 1 });
+      await api.post(`/analisis/items/${itemDetalle.id}/mo`, { unidad_mo_id: parseInt(addMO.unidad_mo_id), horas });
+      setAddMO({ unidad_mo_id: '', horas: 1, pct: '' });
       recargarDetalle();
     } catch (e) { alert('Error: ' + (e.response?.data?.detail || e.message)); }
   };
@@ -414,16 +427,39 @@ export default function AnalisisCostos() {
                   onEliminar={(lid) => handleEliminarMO(lid)}
                   campoEditable="col3" labelEditable="Hs."
                 >
-                  <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
-                    <select className="input" style={{ flex: 2 }} value={addMO.unidad_mo_id}
+                  <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+                    <select className="input" style={{ flex: 2, minWidth: 180 }} value={addMO.unidad_mo_id}
                       onChange={e => setAddMO(p => ({ ...p, unidad_mo_id: e.target.value }))}>
                       <option value="">Seleccionar función...</option>
                       {moList.map(m => <option key={m.id} value={m.id}>{m.funcion || m.nombre} — {fmtD(m.costo_hora)}/hs</option>)}
                     </select>
-                    <input type="number" min="0" step="0.001" className="input input-mono" style={{ width: 90 }}
-                      placeholder="Horas" value={addMO.horas}
-                      onChange={e => setAddMO(p => ({ ...p, horas: e.target.value }))} />
+                    <div style={{ display: 'flex', borderRadius: 6, overflow: 'hidden', border: '1px solid var(--border2)', flexShrink: 0 }}>
+                      {[['horas', 'Horas'], ['pct', '% material']].map(([v, txt]) => (
+                        <button key={v} type="button" onClick={() => setModoMO(v)}
+                          style={{ padding: '7px 10px', border: 'none', cursor: 'pointer', fontSize: 11, fontWeight: 700, fontFamily: 'inherit',
+                                   background: modoMO === v ? 'var(--accent)' : 'var(--surface)', color: modoMO === v ? '#fff' : 'var(--muted)' }}>{txt}</button>
+                      ))}
+                    </div>
+                    {modoMO === 'horas' ? (
+                      <input type="number" min="0" step="0.001" className="input input-mono" style={{ width: 90 }}
+                        placeholder="Horas" value={addMO.horas}
+                        onChange={e => setAddMO(p => ({ ...p, horas: e.target.value }))} />
+                    ) : (
+                      <>
+                        <input type="number" min="0" step="1" className="input input-mono" style={{ width: 80 }}
+                          placeholder="% mat." value={addMO.pct}
+                          onChange={e => setAddMO(p => ({ ...p, pct: e.target.value }))} />
+                        <span style={{ fontSize: 11, fontFamily: 'var(--mono)', color: 'var(--muted)', whiteSpace: 'nowrap' }}>
+                          {montoMOPct != null ? `= ${fmt(montoMOPct)} (${horasMOPct.toFixed(2)} hs)` : 'de ' + fmt(itemDetalle.costo_materiales)}
+                        </span>
+                      </>
+                    )}
                     <button className="btn btn-primary btn-sm" onClick={handleAgregarMO}><Plus size={13} /> Agregar</button>
+                    {modoMO === 'pct' && (
+                      <div style={{ fontSize: 10, color: 'var(--muted)', width: '100%' }}>
+                        Calcula las horas una vez, contra el costo de materiales actual — no queda como fórmula viva.
+                      </div>
+                    )}
                   </div>
                 </SeccionLineas>
 
