@@ -2121,6 +2121,7 @@ export default function Asistente() {
         { texto, pantalla: location.pathname }).catch(() => {});
       return [{
         from: "bot",
+        sinEntender: true,
         titulo: "No estoy seguro de haber entendido 🤔",
         texto: "Probá reformulando con otras palabras, o elegí uno de estos temas. Si es algo puntual, escribí a soporte.",
         chips: [...sugerencias(sec), "Contactar a soporte"],
@@ -2157,6 +2158,25 @@ export default function Asistente() {
       texto: "Tocá el que más se acerque a lo que necesitás:",
       chips: [...candidatos.map((c) => c.titulo), "Contactar a soporte"],
     }];
+  };
+
+  // Respaldo con IA: solo entra cuando la base local no encontró nada firme
+  // (responder() marcó sinEntender). Le manda a Claude los mismos temas que
+  // la base ya rankeó para esta pregunta — título y pasos reales, nada
+  // inventado — para que combine/parafrasee, o para que diga que no sabe. Si
+  // la IA falla o no está configurada, cae al mensaje local de siempre.
+  const responderConIA = async (texto) => {
+    const local = responder(texto);
+    if (!(local.length === 1 && local[0].sinEntender)) return local;
+    setMsgs((m) => [...m.filter((x) => !x.loading),
+      { from: "bot", texto: "Dejame pensarlo…", loading: true }]);
+    try {
+      const candidatos = rankear(texto, sec).slice(0, 5).map((r) => ({ titulo: r.e.titulo, pasos: r.e.pasos }));
+      const r = await api.post("/asistente/ia", { mensaje: texto, pantalla: location.pathname, candidatos });
+      const txt = (r.data?.respuesta || "").trim();
+      if (txt) return [{ from: "bot", texto: txt, ia: true, chips: [...sugerencias(sec), "Contactar a soporte"] }];
+    } catch (e) { /* cae al fallback local de abajo */ }
+    return local;
   };
 
   // ── Capa de DATOS ──────────────────────────────────────────────────────────
@@ -2505,12 +2525,13 @@ export default function Asistente() {
       setMsgs((m) => [...m, { from: "bot", texto: "Un segundo, busco eso… ⏳", loading: true }]);
       const res = await resolverDatos(intent, texto);
       // Si la capa de datos no encontró nada, caemos a la base de conocimiento
-      // en vez de dejar al usuario en un callejón sin salida.
-      const salida = res && res.length ? res : responder(texto);
+      // (con respaldo de IA) en vez de dejar al usuario en un callejón sin salida.
+      const salida = res && res.length ? res : await responderConIA(texto);
       setMsgs((m) => [...m.filter((x) => !x.loading), ...salida]);
       return;
     }
-    setMsgs((m) => [...m, ...responder(texto)]);
+    const salida = await responderConIA(texto);
+    setMsgs((m) => [...m.filter((x) => !x.loading), ...salida]);
   };
 
   const irA = (route) => { setOpen(false); navigate(route); };
@@ -2574,6 +2595,11 @@ export default function Asistente() {
                   borderRadius: 14, padding: "10px 12px", fontSize: 13.5, lineHeight: 1.5,
                   boxShadow: m.from === "bot" ? "0 1px 2px rgba(0,0,0,0.04)" : "none",
                 }}>
+                  {m.ia && (
+                    <div style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 10, color: C.muted, marginBottom: 4, textTransform: "uppercase", letterSpacing: 0.5 }}>
+                      <Sparkles size={10} /> Generado con IA
+                    </div>
+                  )}
                   {m.titulo && <div style={{ fontWeight: 700, marginBottom: 6 }}>{m.titulo}</div>}
                   {m.texto && <div style={{ whiteSpace: "pre-wrap" }}>{conNegritas(m.texto)}</div>}
                   {m.lineas && (
