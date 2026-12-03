@@ -1990,6 +1990,15 @@ ${extraPagosSub}
                   const cobrosVinculados = cobros.filter(cb => cb.certificado_id === cert.id);
                   const montoCobrado = cobrosVinculados.reduce((s, cb) => s + parseFloat(cb.monto || 0), 0);
                   const pendiente = parseFloat(cert.total_periodo || cert.monto_periodo || 0) - montoCobrado;
+                  // Si el contrato amortiza el anticipo (el default — nadie lo
+                  // desactivó todavía), cada certificado se descuenta solo en
+                  // la proporción pactada, no de una sola vez: evita que el
+                  // primer certificado se coma todo el anticipo disponible.
+                  const pctAnticipo = contrato?.anticipo_amortiza !== false ? parseFloat(contrato?.anticipo_pct || 0) : 0;
+                  const montoAnticipoProp = pctAnticipo > 0
+                    ? parseFloat(cert.total_periodo || cert.monto_periodo || 0) * pctAnticipo / 100
+                    : pendiente;
+                  const montoAnticipoAplicar = Math.min(montoAnticipoProp, pendiente, anticipoDisponible);
                   return (
                     <div key={cert.id} style={{ background: C.surface, border: `1px solid ${C.border}`, borderRadius: 12, padding: 16, marginBottom: 10 }}>
                       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 10 }}>
@@ -2027,8 +2036,10 @@ ${extraPagosSub}
                             )}
                             {pendiente > 0 && anticipoDisponible > 0 && (
                               <button
-                                onClick={() => aplicarAnticipo(cert, Math.min(pendiente, anticipoDisponible))}
-                                title={`Hay ${fmt(anticipoDisponible)} de anticipo sin aplicar a ningún certificado`}
+                                onClick={() => aplicarAnticipo(cert, montoAnticipoAplicar)}
+                                title={pctAnticipo > 0
+                                  ? `Aplica el ${pctAnticipo}% pactado de anticipo sobre este certificado. Disponible: ${fmt(anticipoDisponible)}`
+                                  : `Hay ${fmt(anticipoDisponible)} de anticipo sin aplicar a ningún certificado`}
                                 style={{ ...btn(C.accent2), padding: "4px 10px", fontSize: 11 }}>
                                 Aplicar anticipo
                               </button>
