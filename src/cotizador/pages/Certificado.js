@@ -145,7 +145,16 @@ export default function Certificado() {
   const cargarAdicionales = async () => {
     try {
       const res = await api.get(`/presupuestos/${id}/adicionales`);
-      setAdicionales(res.data || []);
+      const resumen = res.data || [];
+      // El listado solo trae id/estado/totales — sin rubros ni lineas. Sin
+      // esta segunda vuelta, un adicional cerrado nunca aparecia para
+      // certificar: "a.rubros" quedaba siempre undefined aunque el cartel de
+      // arriba lo mostrara con el tilde de cerrado (mismo fix que ya tiene
+      // Presupuesto.js para el mismo problema).
+      const full = await Promise.all(
+        resumen.map(a => api.get(`/presupuestos/${a.id}`).then(r => ({ ...a, ...r.data })).catch(() => a))
+      );
+      setAdicionales(full);
     } catch(e) { setAdicionales([]); }
   };
 
