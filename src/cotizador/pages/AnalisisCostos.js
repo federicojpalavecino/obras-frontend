@@ -45,6 +45,8 @@ export default function AnalisisCostos() {
   const [loadingDetalle, setLoadingDetalle] = useState(false);
   const [modalNuevoItem, setModalNuevoItem] = useState(false);
   const [nuevoItem, setNuevoItem] = useState({ codigo: '', nombre: '', categoria_id: '', unidad_ejecucion: '' });
+  const [modalNuevoRubro, setModalNuevoRubro] = useState(false);
+  const [nuevoRubro, setNuevoRubro] = useState({ nombre: '', codigo: '' });
   const [editandoNombre, setEditandoNombre] = useState(false);
   const [nombreEdit, setNombreEdit] = useState('');
   // Agregar líneas
@@ -117,6 +119,21 @@ export default function AnalisisCostos() {
       // cargarlos (o borrar una linea que se puso de mas) hay que estar
       // parado en su detalle.
       if (res.data?.id) verDetalle({ id: res.data.id });
+    } catch (e) { alert('Error: ' + (e.response?.data?.detail || e.message)); }
+  };
+
+  const handleCrearRubro = async () => {
+    if (!nuevoRubro.nombre.trim()) return;
+    try {
+      const res = await api.post('/maestros/categorias', nuevoRubro);
+      setModalNuevoRubro(false);
+      setNuevoRubro({ nombre: '', codigo: '' });
+      // Tanto "categorias" (la lista filtrada por origen) como "categoriasTodas"
+      // (la que alimenta el combo de "Nuevo ítem") tienen que enterarse del
+      // rubro nuevo, o queda invisible hasta recargar la página.
+      await cargar();
+      api.get('/maestros/categorias').then(r => setCategoriasTodas(r.data)).catch(() => {});
+      if (res.data?.id) setCatFiltro(String(res.data.id));
     } catch (e) { alert('Error: ' + (e.response?.data?.detail || e.message)); }
   };
 
@@ -256,9 +273,14 @@ export default function AnalisisCostos() {
             <div style={{ fontSize: 11, color: 'var(--muted)' }}>{items.length} ítems · {categorias.length} rubros</div>
           </div>
         </div>
-        <button className="btn btn-primary btn-sm" onClick={() => setModalNuevoItem(true)}>
-          <Plus size={14} /> Nuevo ítem
-        </button>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button className="btn btn-secondary btn-sm" onClick={() => setModalNuevoRubro(true)}>
+            <Plus size={14} /> Nuevo rubro
+          </button>
+          <button className="btn btn-primary btn-sm" onClick={() => setModalNuevoItem(true)}>
+            <Plus size={14} /> Nuevo ítem
+          </button>
+        </div>
       </div>
 
       <div style={{ padding: '12px 24px', borderBottom: '1px solid var(--border)', display: 'flex', gap: 12, flexWrap: 'wrap' }}>
@@ -530,6 +552,35 @@ export default function AnalisisCostos() {
             <div className="modal-actions">
               <button className="btn btn-secondary" onClick={() => setModalNuevoItem(false)}>Cancelar</button>
               <button className="btn btn-primary" onClick={handleCrearItem}>Crear ítem</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL NUEVO RUBRO */}
+      {modalNuevoRubro && (
+        <div className="modal-overlay" onClick={() => setModalNuevoRubro(false)}>
+          <div className="modal" onClick={e => e.stopPropagation()}>
+            <h2>Nuevo rubro</h2>
+            <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 12 }}>
+              Se agrega como rubro propio de tu estudio, junto a los del catálogo del sistema.
+            </div>
+            <div className="form-group">
+              <label>Nombre *</label>
+              <input className="input" value={nuevoRubro.nombre} autoFocus
+                onChange={e => setNuevoRubro(p => ({ ...p, nombre: e.target.value }))}
+                onKeyDown={e => { if (e.key === 'Enter') handleCrearRubro(); }}
+                placeholder="Ej: Carpintería de aluminio" />
+            </div>
+            <div className="form-group">
+              <label>Código</label>
+              <input className="input input-mono" value={nuevoRubro.codigo}
+                onChange={e => setNuevoRubro(p => ({ ...p, codigo: e.target.value }))}
+                placeholder="Ej: 15 (opcional)" />
+            </div>
+            <div className="modal-actions">
+              <button className="btn btn-secondary" onClick={() => setModalNuevoRubro(false)}>Cancelar</button>
+              <button className="btn btn-primary" onClick={handleCrearRubro}>Crear rubro</button>
             </div>
           </div>
         </div>
