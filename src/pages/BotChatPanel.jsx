@@ -84,7 +84,7 @@ function FilaMovimientoEdicion({ m, onGuardar, onCancelar }) {
   const guardar = async () => {
     setGuardando(true);
     await onGuardar(m.id, {
-      tipo, monto: parseFloat(monto) || 0, obra: tipo === "transferencia" ? "" : obra,
+      tipo, monto: parseFloat(monto) || 0, obra: (tipo === "transferencia" || tipo === "ingreso" || tipo === "ajuste") ? "" : obra,
       concepto, proveedor, fecha: fecha || null, plata_propia: plataPropia,
     });
     setGuardando(false);
@@ -100,9 +100,10 @@ function FilaMovimientoEdicion({ m, onGuardar, onCancelar }) {
           <select value={tipo} onChange={e=>setTipo(e.target.value)} style={{ ...inputStyle, width:120 }}>
             <option value="egreso">Gasto</option>
             <option value="transferencia">Transferencia</option>
+            <option value="ingreso">Ingreso</option>
             <option value="ajuste">Ajuste</option>
           </select>
-          {tipo !== "transferencia" && (
+          {tipo !== "transferencia" && tipo !== "ingreso" && tipo !== "ajuste" && (
             <input value={obra} onChange={e=>setObra(e.target.value)} placeholder="Obra" list="obras-caja-chica"
               style={{ ...inputStyle, width:130 }} />
           )}
@@ -211,6 +212,8 @@ function DetalleCajero({ cajero, detalle, cargando, obras, onVolver, onAbrirComp
                       ? <span style={{ color:C.accent, fontWeight:700 }}>Transferencia</span>
                       : m.tipo === "ajuste"
                       ? <span style={{ color:C.accent2, fontWeight:700 }}>Ajuste</span>
+                      : m.tipo === "ingreso"
+                      ? <span style={{ color:C.accent, fontWeight:700 }}>Ingreso</span>
                       : <span style={{ color:C.text }}>Gasto{m.plata_propia ? " 💸" : ""}</span>}
                   </td>
                   <td style={{ padding:"8px 10px", fontWeight:700, whiteSpace:"nowrap" }}>{m.obra || "—"}</td>
