@@ -84,7 +84,7 @@ function FilaMovimientoEdicion({ m, onGuardar, onCancelar }) {
   const guardar = async () => {
     setGuardando(true);
     await onGuardar(m.id, {
-      tipo, monto: parseFloat(monto) || 0, obra: (tipo === "transferencia" || tipo === "ingreso" || tipo === "ajuste") ? "" : obra,
+      tipo, monto: parseFloat(monto) || 0, obra: (tipo === "transferencia" || tipo === "ajuste") ? "" : obra,
       concepto, proveedor, fecha: fecha || null, plata_propia: plataPropia,
     });
     setGuardando(false);
@@ -103,7 +103,7 @@ function FilaMovimientoEdicion({ m, onGuardar, onCancelar }) {
             <option value="ingreso">Ingreso</option>
             <option value="ajuste">Ajuste</option>
           </select>
-          {tipo !== "transferencia" && tipo !== "ingreso" && tipo !== "ajuste" && (
+          {tipo !== "transferencia" && tipo !== "ajuste" && (
             <input value={obra} onChange={e=>setObra(e.target.value)} placeholder="Obra" list="obras-caja-chica"
               style={{ ...inputStyle, width:130 }} />
           )}
