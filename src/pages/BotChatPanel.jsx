@@ -84,7 +84,7 @@ function FilaMovimientoEdicion({ m, onGuardar, onCancelar }) {
   const guardar = async () => {
     setGuardando(true);
     await onGuardar(m.id, {
-      tipo, monto: parseFloat(monto) || 0, obra: (tipo === "transferencia" || tipo === "ajuste") ? "" : obra,
+      tipo, monto: parseFloat(monto) || 0, obra: (tipo === "transferencia" || tipo === "ajuste" || tipo === "devolucion") ? "" : obra,
       concepto, proveedor, fecha: fecha || null, plata_propia: plataPropia,
     });
     setGuardando(false);
@@ -102,8 +102,9 @@ function FilaMovimientoEdicion({ m, onGuardar, onCancelar }) {
             <option value="transferencia">Transferencia</option>
             <option value="ingreso">Ingreso</option>
             <option value="ajuste">Ajuste</option>
+            <option value="devolucion">Devolución</option>
           </select>
-          {tipo !== "transferencia" && tipo !== "ajuste" && (
+          {tipo !== "transferencia" && tipo !== "ajuste" && tipo !== "devolucion" && (
             <input value={obra} onChange={e=>setObra(e.target.value)} placeholder="Obra" list="obras-caja-chica"
               style={{ ...inputStyle, width:130 }} />
           )}
@@ -212,16 +213,18 @@ function DetalleCajero({ cajero, detalle, cargando, obras, onVolver, onAbrirComp
                       ? <span style={{ color:C.accent, fontWeight:700 }}>Transferencia</span>
                       : m.tipo === "ajuste"
                       ? <span style={{ color:C.accent2, fontWeight:700 }}>Ajuste</span>
+                      : m.tipo === "devolucion"
+                      ? <span style={{ color:C.warn, fontWeight:700 }}>Devolución</span>
                       : m.tipo === "ingreso"
                       ? <span style={{ color:C.accent, fontWeight:700 }}>Ingreso</span>
-                      : <span style={{ color:C.text }}>Gasto{m.plata_propia ? " 💸" : ""}</span>}
+                      : <span style={{ color:C.text }}>Gasto{m.plata_propia ? " 💸" : ""}{m.completo === false ? " ⏳" : ""}</span>}
                   </td>
                   <td style={{ padding:"8px 10px", fontWeight:700, whiteSpace:"nowrap" }}>{m.obra || "—"}</td>
                   <td style={{ padding:"8px 10px" }}>{m.concepto || "—"}</td>
                   <td style={{ padding:"8px 10px", color:C.muted }}>{m.proveedor || "—"}</td>
                   <td style={{ padding:"8px 10px", fontWeight:700, whiteSpace:"nowrap", fontFamily:"'IBM Plex Mono',monospace",
-                    color: m.tipo === "egreso" ? C.text : C.accent }}>
-                    {m.tipo === "egreso" ? "-" : m.monto < 0 ? "-" : "+"}{fmtMoneda(Math.abs(m.monto))}
+                    color: (m.tipo === "egreso" || m.tipo === "devolucion") ? C.text : C.accent }}>
+                    {(m.tipo === "egreso" || m.tipo === "devolucion") ? "-" : m.monto < 0 ? "-" : "+"}{fmtMoneda(Math.abs(m.monto))}
                   </td>
                   <td style={{ padding:"8px 10px" }}>
                     {m.archivo_id && (
