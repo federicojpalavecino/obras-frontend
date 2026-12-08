@@ -308,6 +308,89 @@ function GestorLista({ titulo, items, placeholder, onAgregar, onBorrar }) {
   );
 }
 
+// Como GestorLista, pero cada obra puede llevar apodos (p.ej. "Nora" → "casa nora, obra
+// golf") que se le pasan al bot para que la reconozca aunque no le digan el nombre tal
+// cual está guardado — ver whatsapp_bot/caja_chica.py obras_en_curso_texto.
+function GestorObras({ obras, onAgregar, onEditar, onBorrar }) {
+  const [agregando, setAgregando] = useState(false);
+  const [nombre, setNombre] = useState("");
+  const [alias, setAlias] = useState("");
+  const [guardando, setGuardando] = useState(false);
+  const [editandoId, setEditandoId] = useState(null);
+  const [editAlias, setEditAlias] = useState("");
+
+  const agregar = async () => {
+    if (!nombre.trim() || guardando) return;
+    setGuardando(true);
+    const ok = await onAgregar(nombre.trim(), alias.trim());
+    setGuardando(false);
+    if (ok) { setNombre(""); setAlias(""); setAgregando(false); }
+  };
+
+  const guardarAlias = async (obra) => {
+    const ok = await onEditar(obra.id, { alias: editAlias.trim() });
+    if (ok) setEditandoId(null);
+  };
+
+  return (
+    <div style={{ marginBottom:18 }}>
+      <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:8 }}>
+        <div style={{ fontSize:12.5, fontWeight:700, color:C.text }}>Obras en curso</div>
+        <button onClick={() => setAgregando(a => !a)}
+          style={{ padding:"4px 10px", borderRadius:8, border:`1px solid ${C.accent}`, background: agregando ? C.surface2 : "rgba(5,150,105,.08)",
+            color:C.accent, fontSize:11.5, fontWeight:700, cursor:"pointer" }}>
+          {agregando ? "Cancelar" : "+ Agregar"}
+        </button>
+      </div>
+      {agregando && (
+        <div style={{ display:"flex", gap:8, marginBottom:10, flexWrap:"wrap" }}>
+          <input autoFocus value={nombre} onChange={e=>setNombre(e.target.value)} placeholder="Nombre de la obra"
+            onKeyDown={e => e.key === "Enter" && agregar()}
+            style={{ flex:"1 1 160px", padding:"7px 10px", border:`1px solid ${C.border}`, borderRadius:8, fontSize:12.5, outline:"none" }} />
+          <input value={alias} onChange={e=>setAlias(e.target.value)} placeholder="Apodos separados por coma (opcional)"
+            onKeyDown={e => e.key === "Enter" && agregar()}
+            style={{ flex:"1 1 220px", padding:"7px 10px", border:`1px solid ${C.border}`, borderRadius:8, fontSize:12.5, outline:"none" }} />
+          <button onClick={agregar} disabled={guardando || !nombre.trim()}
+            style={{ padding:"7px 14px", borderRadius:8, border:"none", background:C.accent, color:"#fff", fontWeight:700, fontSize:12.5, cursor:"pointer", opacity: guardando?0.6:1 }}>
+            Guardar
+          </button>
+        </div>
+      )}
+      {obras.length === 0 ? (
+        <div style={{ color:C.muted, fontSize:12, padding:"2px 0" }}>Nada cargado todavía.</div>
+      ) : (
+        <div style={{ display:"flex", flexDirection:"column", gap:6 }}>
+          {obras.map(o => (
+            <div key={o.id} style={{ background:C.surface, border:`1px solid ${C.border}`, borderRadius:10, padding:"6px 10px" }}>
+              {editandoId === o.id ? (
+                <div style={{ display:"flex", gap:8, alignItems:"center", flexWrap:"wrap" }}>
+                  <span style={{ fontSize:12, fontWeight:700, whiteSpace:"nowrap" }}>{o.nombre}</span>
+                  <input autoFocus value={editAlias} onChange={e=>setEditAlias(e.target.value)} placeholder="Apodos separados por coma"
+                    onKeyDown={e => e.key === "Enter" && guardarAlias(o)}
+                    style={{ flex:"1 1 180px", padding:"6px 8px", border:`1px solid ${C.border}`, borderRadius:7, fontSize:12, outline:"none" }} />
+                  <button onClick={() => guardarAlias(o)} style={{ padding:"5px 10px", borderRadius:7, border:"none", background:C.accent, color:"#fff", fontWeight:700, fontSize:11.5, cursor:"pointer" }}>Guardar</button>
+                  <button onClick={() => setEditandoId(null)} style={{ padding:"5px 10px", borderRadius:7, border:"none", background:C.surface2, color:C.text, fontSize:11.5, cursor:"pointer" }}>Cancelar</button>
+                </div>
+              ) : (
+                <div style={{ display:"flex", alignItems:"center", gap:8 }}>
+                  <div style={{ flex:1, minWidth:0 }}>
+                    <span style={{ fontSize:12.5, fontWeight:700 }}>{o.nombre}</span>
+                    {o.alias && <span style={{ fontSize:11, color:C.muted, marginLeft:6 }}>({o.alias})</span>}
+                  </div>
+                  <button onClick={() => { setEditandoId(o.id); setEditAlias(o.alias || ""); }} title="Editar apodos"
+                    style={{ background:"none", border:"none", cursor:"pointer", color:C.muted, fontSize:13, padding:2 }}>✎</button>
+                  <button onClick={() => onBorrar(o)} title="Quitar"
+                    style={{ background:"none", border:"none", cursor:"pointer", color:C.muted, fontSize:12.5, padding:2 }}>🗑</button>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function PanelCajaChica({ token, onSesionExpirada }) {
   const [cajeros, setCajeros] = useState([]);
   const [cargandoCajeros, setCargandoCajeros] = useState(true);
@@ -338,18 +421,28 @@ function PanelCajaChica({ token, onSesionExpirada }) {
   };
   useEffect(() => { cargarObras(); cargarSupervisores(); }, []);
 
-  const agregarObra = async (nombre) => {
+  const agregarObra = async (nombre, alias) => {
     try {
       const r = await fetch(`${API}/whatsapp/admin/caja-chica/obras`, {
         method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ nombre }),
+        body: JSON.stringify({ nombre, alias: alias || null }),
       });
       if (r.ok) { await cargarObras(); return true; }
       const err = await r.json().catch(() => ({})); alert(err.detail || "No se pudo agregar"); return false;
     } catch { alert("Error de conexión"); return false; }
   };
+  const editarObra = async (obraId, data) => {
+    try {
+      const r = await fetch(`${API}/whatsapp/admin/caja-chica/obras/${obraId}`, {
+        method: "PUT", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+      });
+      if (r.ok) { await cargarObras(); return true; }
+      const err = await r.json().catch(() => ({})); alert(err.detail || "No se pudo guardar"); return false;
+    } catch { alert("Error de conexión"); return false; }
+  };
   const borrarObra = async (o) => {
-    if (!window.confirm(`¿Sacar "${o.label}" de obras en curso?`)) return;
+    if (!window.confirm(`¿Sacar "${o.nombre}" de obras en curso?`)) return;
     try {
       const r = await fetch(`${API}/whatsapp/admin/caja-chica/obras/${o.id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
       if (r.ok) await cargarObras(); else alert("No se pudo borrar");
@@ -479,8 +572,7 @@ function PanelCajaChica({ token, onSesionExpirada }) {
 
   return (
     <div style={{ flex:1, overflowY:"auto", padding:14 }}>
-      <GestorLista titulo="Obras en curso" placeholder="Nombre de la obra"
-        items={obras.map(o => ({ id:o.id, label:o.nombre }))} onAgregar={agregarObra} onBorrar={borrarObra} />
+      <GestorObras obras={obras} onAgregar={agregarObra} onEditar={editarObra} onBorrar={borrarObra} />
       <GestorLista titulo="Supervisores (pueden avisar transferencias y manejar obras por WhatsApp)" placeholder="Número (ej: 3482305155)"
         items={supervisores.map(s => ({ id:s.id, label:s.nombre || s.telefono }))} onAgregar={agregarSupervisor} onBorrar={borrarSupervisor} />
 
