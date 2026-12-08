@@ -51,7 +51,305 @@ function fmtHora(iso) {
   return d.toLocaleString("es-AR", { day:"2-digit", month:"2-digit", hour:"2-digit", minute:"2-digit" });
 }
 
+function fmtMoneda(n) {
+  return "$ " + Math.round(n || 0).toLocaleString("es-AR");
+}
+
+function fmtFecha(iso) {
+  if (!iso) return "";
+  const conZona = /[Zz]|[+-]\d{2}:\d{2}$/.test(iso) ? iso : iso + "Z";
+  const d = new Date(conZona);
+  if (isNaN(d.getTime())) return "";
+  return d.toLocaleDateString("es-AR", { day:"2-digit", month:"2-digit", year:"2-digit" });
+}
+
+// ── Caja chica ───────────────────────────────────────────────────────────────
+// Lista de cajeros (gente a la que se le lleva una caja chica por WhatsApp — se agrega,
+// edita o sacan de acá, no por variable de entorno) y, al abrir uno, el cuadro de lo que
+// registró: whatsapp_bot/caja_chica.py. A él no se le repite nada de esto: este panel es
+// la única pantalla donde se ve el detalle.
+function DetalleCajero({ cajero, detalle, cargando, onVolver, onAbrirComprobante }) {
+  if (cargando || !detalle) {
+    return (
+      <div style={{ flex:1, overflowY:"auto", padding:14 }}>
+        <BotonVolverCajeros onVolver={onVolver} />
+        <div style={{ padding:20, textAlign:"center", color:C.muted, fontSize:13.5 }}>Cargando...</div>
+      </div>
+    );
+  }
+  const saldo = detalle.saldo || 0;
+  const porObra = Object.entries(detalle.por_obra || {}).sort((a,b) => b[1]-a[1]);
+  const movimientos = detalle.movimientos || [];
+
+  return (
+    <div style={{ flex:1, overflowY:"auto", padding:14 }}>
+      <BotonVolverCajeros onVolver={onVolver} />
+      <div style={{ fontSize:16, fontWeight:800, color:C.text, marginBottom:14 }}>{cajero?.nombre || cajero?.telefono}</div>
+
+      <div style={{ display:"flex", gap:10, marginBottom:16, flexWrap:"wrap" }}>
+        <div style={{ flex:"1 1 140px", background:C.surface, border:`1px solid ${C.border}`, borderRadius:12, padding:"12px 14px" }}>
+          <div style={{ fontSize:11, color:C.muted, textTransform:"uppercase", letterSpacing:"0.5px" }}>Transferido</div>
+          <div style={{ fontSize:19, fontWeight:800, color:C.text, fontFamily:"'IBM Plex Mono',monospace" }}>{fmtMoneda(detalle.transferencias)}</div>
+        </div>
+        <div style={{ flex:"1 1 140px", background:C.surface, border:`1px solid ${C.border}`, borderRadius:12, padding:"12px 14px" }}>
+          <div style={{ fontSize:11, color:C.muted, textTransform:"uppercase", letterSpacing:"0.5px" }}>Gastado</div>
+          <div style={{ fontSize:19, fontWeight:800, color:C.text, fontFamily:"'IBM Plex Mono',monospace" }}>{fmtMoneda(detalle.egresos)}</div>
+        </div>
+        <div style={{ flex:"1 1 140px", background: saldo < 0 ? "#fef2f2" : "#f0fdf4", border:`1px solid ${saldo < 0 ? "#fecaca" : "#bbf7d0"}`, borderRadius:12, padding:"12px 14px" }}>
+          <div style={{ fontSize:11, color: saldo < 0 ? C.red : C.green, textTransform:"uppercase", letterSpacing:"0.5px" }}>
+            {saldo < 0 ? "Le debemos" : saldo > 0 ? "Tiene sin rendir" : "Saldo"}
+          </div>
+          <div style={{ fontSize:19, fontWeight:800, color: saldo < 0 ? C.red : C.green, fontFamily:"'IBM Plex Mono',monospace" }}>{fmtMoneda(Math.abs(saldo))}</div>
+        </div>
+      </div>
+
+      {porObra.length > 0 && (
+        <div style={{ marginBottom:18 }}>
+          <div style={{ fontSize:12.5, fontWeight:700, color:C.text, marginBottom:8 }}>Por obra</div>
+          <div style={{ display:"flex", flexWrap:"wrap", gap:8 }}>
+            {porObra.map(([obra, monto]) => (
+              <div key={obra} style={{ background:C.surface2, border:`1px solid ${C.border}`, borderRadius:8, padding:"6px 10px", fontSize:12.5 }}>
+                <span style={{ fontWeight:700 }}>{obra}</span>
+                <span style={{ color:C.muted, marginLeft:6, fontFamily:"'IBM Plex Mono',monospace" }}>{fmtMoneda(monto)}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div style={{ fontSize:12.5, fontWeight:700, color:C.text, marginBottom:8 }}>Movimientos</div>
+      {movimientos.length === 0 ? (
+        <div style={{ color:C.muted, fontSize:13, textAlign:"center", padding:20 }}>Todavía no hay movimientos</div>
+      ) : (
+        <div style={{ background:C.surface, border:`1px solid ${C.border}`, borderRadius:12, overflow:"hidden" }}>
+          <table style={{ width:"100%", borderCollapse:"collapse", fontSize:12.5 }}>
+            <thead>
+              <tr style={{ background:C.surface2, textAlign:"left" }}>
+                {["Fecha","Tipo","Obra","Concepto","Lugar","Monto","",""].map(h => (
+                  <th key={h} style={{ padding:"8px 10px", fontWeight:700, color:C.muted, fontSize:11, textTransform:"uppercase", letterSpacing:"0.4px", whiteSpace:"nowrap" }}>{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {movimientos.map(m => (
+                <tr key={m.id} style={{ borderTop:`1px solid ${C.border}` }}>
+                  <td style={{ padding:"8px 10px", whiteSpace:"nowrap", color:C.muted, fontFamily:"'IBM Plex Mono',monospace" }}>{fmtFecha(m.fecha)}</td>
+                  <td style={{ padding:"8px 10px", whiteSpace:"nowrap" }}>
+                    {m.tipo === "transferencia"
+                      ? <span style={{ color:C.accent, fontWeight:700 }}>Transferencia</span>
+                      : <span style={{ color:C.text }}>Gasto{m.plata_propia ? " 💸" : ""}</span>}
+                  </td>
+                  <td style={{ padding:"8px 10px", fontWeight:700, whiteSpace:"nowrap" }}>{m.obra || "—"}</td>
+                  <td style={{ padding:"8px 10px" }}>{m.concepto || "—"}</td>
+                  <td style={{ padding:"8px 10px", color:C.muted }}>{m.proveedor || "—"}</td>
+                  <td style={{ padding:"8px 10px", fontWeight:700, whiteSpace:"nowrap", fontFamily:"'IBM Plex Mono',monospace",
+                    color: m.tipo === "transferencia" ? C.accent : C.text }}>
+                    {m.tipo === "transferencia" ? "+" : "-"}{fmtMoneda(m.monto)}
+                  </td>
+                  <td style={{ padding:"8px 10px" }}>
+                    {m.archivo_id && (
+                      <button onClick={() => onAbrirComprobante(m.archivo_id)}
+                        style={{ fontSize:11.5, color:C.accent2, background:C.surface2, border:"none", borderRadius:6, padding:"3px 8px", cursor:"pointer", whiteSpace:"nowrap" }}>
+                        📎 Ver
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function BotonVolverCajeros({ onVolver }) {
+  return (
+    <button onClick={onVolver}
+      style={{ display:"flex", alignItems:"center", gap:4, background:"none", border:"none", cursor:"pointer",
+        color:C.muted, fontSize:12.5, fontWeight:600, padding:0, marginBottom:12 }}>
+      <ChevronLeft size={15} /> Todos los cajeros
+    </button>
+  );
+}
+
+function PanelCajaChica({ token, onSesionExpirada }) {
+  const [cajeros, setCajeros] = useState([]);
+  const [cargandoCajeros, setCargandoCajeros] = useState(true);
+  const [seleccionadoId, setSeleccionadoId] = useState(null);
+  const [detalle, setDetalle] = useState(null);
+  const [cargandoDetalle, setCargandoDetalle] = useState(false);
+  const [agregando, setAgregando] = useState(false);
+  const [nuevoTelefono, setNuevoTelefono] = useState("");
+  const [nuevoNombre, setNuevoNombre] = useState("");
+  const [editandoId, setEditandoId] = useState(null);
+  const [editTelefono, setEditTelefono] = useState("");
+  const [editNombre, setEditNombre] = useState("");
+  const [guardando, setGuardando] = useState(false);
+
+  const cargarCajeros = async () => {
+    try {
+      const r = await fetch(`${API}/whatsapp/admin/caja-chica/cajeros`, { headers: { Authorization: `Bearer ${token}` } });
+      if (r.ok) setCajeros(await r.json());
+      else if (r.status === 401) return onSesionExpirada();
+    } catch {}
+    setCargandoCajeros(false);
+  };
+
+  useEffect(() => { cargarCajeros(); const t = setInterval(() => cargarCajeros(), 15000); return () => clearInterval(t); }, []);
+
+  const cargarDetalle = async (id, silencioso) => {
+    if (!silencioso) setCargandoDetalle(true);
+    try {
+      const r = await fetch(`${API}/whatsapp/admin/caja-chica/cajeros/${id}/detalle`, { headers: { Authorization: `Bearer ${token}` } });
+      if (r.ok) setDetalle(await r.json());
+      else if (r.status === 401) return onSesionExpirada();
+    } catch {}
+    if (!silencioso) setCargandoDetalle(false);
+  };
+
+  useEffect(() => {
+    if (!seleccionadoId) { setDetalle(null); return; }
+    cargarDetalle(seleccionadoId);
+    const t = setInterval(() => cargarDetalle(seleccionadoId, true), 15000);
+    return () => clearInterval(t);
+  }, [seleccionadoId]);
+
+  const agregarCajero = async () => {
+    if (!nuevoTelefono.trim() || guardando) return;
+    setGuardando(true);
+    try {
+      const r = await fetch(`${API}/whatsapp/admin/caja-chica/cajeros`, {
+        method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ telefono: nuevoTelefono.trim(), nombre: nuevoNombre.trim() || null }),
+      });
+      if (r.ok) { setNuevoTelefono(""); setNuevoNombre(""); setAgregando(false); await cargarCajeros(); }
+      else { const err = await r.json().catch(() => ({})); alert(err.detail || "No se pudo agregar"); }
+    } catch { alert("Error de conexión"); }
+    setGuardando(false);
+  };
+
+  const guardarEdicion = async (id) => {
+    if (guardando) return;
+    setGuardando(true);
+    try {
+      const r = await fetch(`${API}/whatsapp/admin/caja-chica/cajeros/${id}`, {
+        method: "PUT", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ telefono: editTelefono.trim(), nombre: editNombre.trim() }),
+      });
+      if (r.ok) { setEditandoId(null); await cargarCajeros(); if (seleccionadoId === id) cargarDetalle(id, true); }
+      else { const err = await r.json().catch(() => ({})); alert(err.detail || "No se pudo guardar"); }
+    } catch { alert("Error de conexión"); }
+    setGuardando(false);
+  };
+
+  const borrarCajero = async (c) => {
+    if (!window.confirm(`¿Sacar a ${c.nombre || c.telefono} de la lista de caja chica?\n\nEl historial ya cargado no se borra, solo deja de atenderlo el bot.`)) return;
+    try {
+      const r = await fetch(`${API}/whatsapp/admin/caja-chica/cajeros/${c.id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+      if (r.ok) { if (seleccionadoId === c.id) setSeleccionadoId(null); await cargarCajeros(); }
+      else alert("No se pudo borrar");
+    } catch { alert("Error de conexión"); }
+  };
+
+  const abrirComprobante = async (archivoId) => {
+    const ventana = window.open("", "_blank");
+    try {
+      const r = await fetch(`${API}/whatsapp/admin/archivos/${archivoId}`, { headers: { Authorization: `Bearer ${token}` } });
+      if (!r.ok) { ventana?.close(); return; }
+      const url = URL.createObjectURL(await r.blob());
+      if (ventana) ventana.location.href = url; else window.open(url, "_blank");
+    } catch { ventana?.close(); }
+  };
+
+  if (seleccionadoId) {
+    const cajero = cajeros.find(c => c.id === seleccionadoId);
+    return (
+      <DetalleCajero cajero={cajero} detalle={detalle} cargando={cargandoDetalle || !detalle}
+        onVolver={() => setSeleccionadoId(null)} onAbrirComprobante={abrirComprobante} />
+    );
+  }
+
+  return (
+    <div style={{ flex:1, overflowY:"auto", padding:14 }}>
+      <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:12 }}>
+        <div style={{ fontSize:12.5, fontWeight:700, color:C.text }}>Cajeros</div>
+        <button onClick={() => setAgregando(a => !a)}
+          style={{ padding:"6px 12px", borderRadius:8, border:`1px solid ${C.accent}`, background: agregando ? C.surface2 : "rgba(5,150,105,.08)",
+            color:C.accent, fontSize:12, fontWeight:700, cursor:"pointer" }}>
+          {agregando ? "Cancelar" : "+ Agregar número"}
+        </button>
+      </div>
+
+      {agregando && (
+        <div style={{ background:C.surface, border:`1px solid ${C.border}`, borderRadius:10, padding:12, marginBottom:14, display:"flex", gap:8, flexWrap:"wrap" }}>
+          <input placeholder="Número (ej: 3482305155)" value={nuevoTelefono} onChange={e=>setNuevoTelefono(e.target.value)}
+            onKeyDown={e => e.key === "Enter" && agregarCajero()}
+            style={{ flex:"1 1 160px", padding:"8px 10px", border:`1px solid ${C.border}`, borderRadius:8, fontSize:13, outline:"none" }} />
+          <input placeholder="Nombre (opcional)" value={nuevoNombre} onChange={e=>setNuevoNombre(e.target.value)}
+            onKeyDown={e => e.key === "Enter" && agregarCajero()}
+            style={{ flex:"1 1 140px", padding:"8px 10px", border:`1px solid ${C.border}`, borderRadius:8, fontSize:13, outline:"none" }} />
+          <button onClick={agregarCajero} disabled={guardando || !nuevoTelefono.trim()}
+            style={{ padding:"8px 16px", borderRadius:8, border:"none", background:C.accent, color:"#fff", fontWeight:700, fontSize:13,
+              cursor: nuevoTelefono.trim() ? "pointer" : "default", opacity: guardando ? 0.6 : 1 }}>
+            Guardar
+          </button>
+        </div>
+      )}
+
+      {cargandoCajeros ? (
+        <div style={{ padding:20, textAlign:"center", color:C.muted, fontSize:13.5 }}>Cargando...</div>
+      ) : cajeros.length === 0 ? (
+        <div style={{ padding:20, textAlign:"center", color:C.muted, fontSize:13 }}>Todavía no hay ningún número de caja chica. Agregá uno arriba.</div>
+      ) : (
+        <div style={{ display:"flex", flexDirection:"column", gap:8 }}>
+          {cajeros.map(c => (
+            <div key={c.id} style={{ background:C.surface, border:`1px solid ${C.border}`, borderRadius:10, padding:"10px 12px" }}>
+              {editandoId === c.id ? (
+                <div style={{ display:"flex", gap:8, flexWrap:"wrap", alignItems:"center" }}>
+                  <input value={editTelefono} onChange={e=>setEditTelefono(e.target.value)} placeholder="Número"
+                    style={{ flex:"1 1 140px", padding:"7px 9px", border:`1px solid ${C.border}`, borderRadius:8, fontSize:13, outline:"none" }} />
+                  <input value={editNombre} onChange={e=>setEditNombre(e.target.value)} placeholder="Nombre"
+                    style={{ flex:"1 1 120px", padding:"7px 9px", border:`1px solid ${C.border}`, borderRadius:8, fontSize:13, outline:"none" }} />
+                  <button onClick={() => guardarEdicion(c.id)} disabled={guardando}
+                    style={{ padding:"7px 12px", borderRadius:8, border:"none", background:C.accent, color:"#fff", fontWeight:700, cursor:"pointer", fontSize:12.5 }}>
+                    Guardar
+                  </button>
+                  <button onClick={() => setEditandoId(null)}
+                    style={{ padding:"7px 12px", borderRadius:8, border:"none", background:C.surface2, color:C.text, cursor:"pointer", fontSize:12.5 }}>
+                    Cancelar
+                  </button>
+                </div>
+              ) : (
+                <div style={{ display:"flex", alignItems:"center", gap:10 }}>
+                  <div onClick={() => setSeleccionadoId(c.id)} style={{ flex:1, cursor:"pointer", minWidth:0 }}>
+                    <div style={{ fontWeight:700, fontSize:13.5, color:C.text, display:"flex", alignItems:"center", gap:6 }}>
+                      {c.nombre || c.telefono}
+                      {!c.activo && <span style={{ fontSize:10.5, color:C.muted, fontWeight:600 }}>(inactivo)</span>}
+                    </div>
+                    <div style={{ fontSize:11.5, color:C.muted, fontFamily:"'IBM Plex Mono',monospace" }}>{c.telefono}</div>
+                  </div>
+                  <div style={{ fontSize:13, fontWeight:800, fontFamily:"'IBM Plex Mono',monospace", whiteSpace:"nowrap",
+                    color: c.saldo < 0 ? C.red : c.saldo > 0 ? C.green : C.muted }}>
+                    {c.saldo < 0 ? "-" : ""}{fmtMoneda(Math.abs(c.saldo))}
+                  </div>
+                  <button onClick={() => { setEditandoId(c.id); setEditTelefono(c.telefono); setEditNombre(c.nombre || ""); }}
+                    title="Editar número o nombre" style={{ background:"none", border:"none", cursor:"pointer", color:C.muted, fontSize:14, padding:2 }}>✎</button>
+                  <button onClick={() => borrarCajero(c)} title="Quitar de la lista"
+                    style={{ background:"none", border:"none", cursor:"pointer", color:C.muted, fontSize:13, padding:2 }}>🗑</button>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function PanelBotWhatsApp({ token, onLogout, onSesionExpirada }) {
+  const [vista, setVista] = useState("chat"); // "chat" | "caja_chica"
   const [leads, setLeads]           = useState([]);
   const [filtroEstado, setFiltroEstado] = useState("todos");
   const [busqueda, setBusqueda]     = useState("");
@@ -434,6 +732,20 @@ function PanelBotWhatsApp({ token, onLogout, onSesionExpirada }) {
         )}
       </div>
 
+      <div style={{ display:"flex", gap:6, padding:"8px 10px 0", background:C.surface, borderBottom:`1px solid ${C.border}` }}>
+        {[["chat","Chat"],["caja_chica","Caja chica"]].map(([v,label]) => (
+          <button key={v} onClick={() => setVista(v)}
+            style={{ padding:"7px 14px", fontSize:12.5, fontWeight:700, cursor:"pointer", border:"none", borderBottom: vista===v ? `2px solid ${C.accent}` : "2px solid transparent",
+              background:"none", color: vista===v ? C.accent : C.muted }}>
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {vista === "caja_chica" ? (
+        <PanelCajaChica token={token} onSesionExpirada={onSesionExpirada} />
+      ) : (
+      <>
       {pushSoportado() && permisoPush !== "granted" && (
         <div style={{ padding:"7px 16px", background:"rgba(217,119,6,.08)", color:C.warn, fontSize:11.5, display:"flex", alignItems:"center", gap:6 }}>
           <BellOff size={12} /> Si instalaste esta página como app en el celular, activá las notificaciones para enterarte de las derivaciones sin tener que estar mirando.
@@ -500,6 +812,8 @@ function PanelBotWhatsApp({ token, onLogout, onSesionExpirada }) {
           );
         })}
       </div>
+      </>
+      )}
     </div>
   );
 }
