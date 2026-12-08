@@ -68,7 +68,68 @@ function fmtFecha(iso) {
 // edita o sacan de acá, no por variable de entorno) y, al abrir uno, el cuadro de lo que
 // registró: whatsapp_bot/caja_chica.py. A él no se le repite nada de esto: este panel es
 // la única pantalla donde se ve el detalle.
-function DetalleCajero({ cajero, detalle, cargando, onVolver, onAbrirComprobante }) {
+// Fila de movimiento en modo edición: para corregir un gasto que el bot clasificó mal
+// (obra, monto, tipo...). A propósito solo vive en el panel — por WhatsApp no se tocan
+// montos ya cargados, se ve el número exacto antes de guardar.
+function FilaMovimientoEdicion({ m, onGuardar, onCancelar }) {
+  const [tipo, setTipo] = useState(m.tipo);
+  const [monto, setMonto] = useState(String(m.monto));
+  const [obra, setObra] = useState(m.obra || "");
+  const [concepto, setConcepto] = useState(m.concepto || "");
+  const [proveedor, setProveedor] = useState(m.proveedor || "");
+  const [fecha, setFecha] = useState(m.fecha ? m.fecha.slice(0,10) : "");
+  const [plataPropia, setPlataPropia] = useState(!!m.plata_propia);
+  const [guardando, setGuardando] = useState(false);
+
+  const guardar = async () => {
+    setGuardando(true);
+    await onGuardar(m.id, {
+      tipo, monto: parseFloat(monto) || 0, obra: tipo === "transferencia" ? "" : obra,
+      concepto, proveedor, fecha: fecha || null, plata_propia: plataPropia,
+    });
+    setGuardando(false);
+  };
+
+  const inputStyle = { padding:"5px 7px", border:`1px solid ${C.border}`, borderRadius:6, fontSize:12, outline:"none", width:"100%", boxSizing:"border-box" };
+
+  return (
+    <tr style={{ borderTop:`1px solid ${C.border}`, background:C.surface2 }}>
+      <td colSpan={8} style={{ padding:10 }}>
+        <div style={{ display:"flex", gap:6, flexWrap:"wrap", alignItems:"center" }}>
+          <input type="date" value={fecha} onChange={e=>setFecha(e.target.value)} style={{ ...inputStyle, width:120 }} />
+          <select value={tipo} onChange={e=>setTipo(e.target.value)} style={{ ...inputStyle, width:120 }}>
+            <option value="egreso">Gasto</option>
+            <option value="transferencia">Transferencia</option>
+            <option value="ajuste">Ajuste</option>
+          </select>
+          {tipo !== "transferencia" && (
+            <input value={obra} onChange={e=>setObra(e.target.value)} placeholder="Obra" list="obras-caja-chica"
+              style={{ ...inputStyle, width:130 }} />
+          )}
+          <input value={concepto} onChange={e=>setConcepto(e.target.value)} placeholder="Concepto" style={{ ...inputStyle, flex:"1 1 140px" }} />
+          <input value={proveedor} onChange={e=>setProveedor(e.target.value)} placeholder="Lugar" style={{ ...inputStyle, width:130 }} />
+          <input type="number" value={monto} onChange={e=>setMonto(e.target.value)} placeholder="Monto" style={{ ...inputStyle, width:110 }} />
+          {tipo === "egreso" && (
+            <label style={{ display:"flex", alignItems:"center", gap:4, fontSize:11.5, color:C.muted, whiteSpace:"nowrap" }}>
+              <input type="checkbox" checked={plataPropia} onChange={e=>setPlataPropia(e.target.checked)} /> plata propia
+            </label>
+          )}
+          <button onClick={guardar} disabled={guardando}
+            style={{ padding:"6px 12px", borderRadius:6, border:"none", background:C.accent, color:"#fff", fontWeight:700, fontSize:12, cursor:"pointer", opacity: guardando?0.6:1 }}>
+            Guardar
+          </button>
+          <button onClick={onCancelar} style={{ padding:"6px 12px", borderRadius:6, border:"none", background:C.surface, color:C.text, fontSize:12, cursor:"pointer" }}>
+            Cancelar
+          </button>
+        </div>
+      </td>
+    </tr>
+  );
+}
+
+function DetalleCajero({ cajero, detalle, cargando, obras, onVolver, onAbrirComprobante, onGuardarMovimiento, onBorrarMovimiento }) {
+  const [editandoMovId, setEditandoMovId] = useState(null);
+
   if (cargando || !detalle) {
     return (
       <div style={{ flex:1, overflowY:"auto", padding:14 }}>
@@ -80,6 +141,11 @@ function DetalleCajero({ cajero, detalle, cargando, onVolver, onAbrirComprobante
   const saldo = detalle.saldo || 0;
   const porObra = Object.entries(detalle.por_obra || {}).sort((a,b) => b[1]-a[1]);
   const movimientos = detalle.movimientos || [];
+
+  const guardarMov = async (id, data) => {
+    const ok = await onGuardarMovimiento(id, data);
+    if (ok) setEditandoMovId(null);
+  };
 
   return (
     <div style={{ flex:1, overflowY:"auto", padding:14 }}>
@@ -118,6 +184,9 @@ function DetalleCajero({ cajero, detalle, cargando, onVolver, onAbrirComprobante
       )}
 
       <div style={{ fontSize:12.5, fontWeight:700, color:C.text, marginBottom:8 }}>Movimientos</div>
+      <datalist id="obras-caja-chica">
+        {(obras || []).map(o => <option key={o} value={o} />)}
+      </datalist>
       {movimientos.length === 0 ? (
         <div style={{ color:C.muted, fontSize:13, textAlign:"center", padding:20 }}>Todavía no hay movimientos</div>
       ) : (
@@ -131,20 +200,25 @@ function DetalleCajero({ cajero, detalle, cargando, onVolver, onAbrirComprobante
               </tr>
             </thead>
             <tbody>
-              {movimientos.map(m => (
+              {movimientos.map(m => editandoMovId === m.id ? (
+                <FilaMovimientoEdicion key={m.id} m={m}
+                  onGuardar={guardarMov} onCancelar={() => setEditandoMovId(null)} />
+              ) : (
                 <tr key={m.id} style={{ borderTop:`1px solid ${C.border}` }}>
                   <td style={{ padding:"8px 10px", whiteSpace:"nowrap", color:C.muted, fontFamily:"'IBM Plex Mono',monospace" }}>{fmtFecha(m.fecha)}</td>
                   <td style={{ padding:"8px 10px", whiteSpace:"nowrap" }}>
                     {m.tipo === "transferencia"
                       ? <span style={{ color:C.accent, fontWeight:700 }}>Transferencia</span>
+                      : m.tipo === "ajuste"
+                      ? <span style={{ color:C.accent2, fontWeight:700 }}>Ajuste</span>
                       : <span style={{ color:C.text }}>Gasto{m.plata_propia ? " 💸" : ""}</span>}
                   </td>
                   <td style={{ padding:"8px 10px", fontWeight:700, whiteSpace:"nowrap" }}>{m.obra || "—"}</td>
                   <td style={{ padding:"8px 10px" }}>{m.concepto || "—"}</td>
                   <td style={{ padding:"8px 10px", color:C.muted }}>{m.proveedor || "—"}</td>
                   <td style={{ padding:"8px 10px", fontWeight:700, whiteSpace:"nowrap", fontFamily:"'IBM Plex Mono',monospace",
-                    color: m.tipo === "transferencia" ? C.accent : C.text }}>
-                    {m.tipo === "transferencia" ? "+" : "-"}{fmtMoneda(m.monto)}
+                    color: m.tipo === "egreso" ? C.text : C.accent }}>
+                    {m.tipo === "egreso" ? "-" : m.monto < 0 ? "-" : "+"}{fmtMoneda(Math.abs(m.monto))}
                   </td>
                   <td style={{ padding:"8px 10px" }}>
                     {m.archivo_id && (
@@ -153,6 +227,12 @@ function DetalleCajero({ cajero, detalle, cargando, onVolver, onAbrirComprobante
                         📎 Ver
                       </button>
                     )}
+                  </td>
+                  <td style={{ padding:"8px 10px", whiteSpace:"nowrap" }}>
+                    <button onClick={() => setEditandoMovId(m.id)} title="Corregir"
+                      style={{ background:"none", border:"none", cursor:"pointer", color:C.muted, fontSize:13, padding:2 }}>✎</button>
+                    <button onClick={() => onBorrarMovimiento(m.id)} title="Borrar"
+                      style={{ background:"none", border:"none", cursor:"pointer", color:C.muted, fontSize:12.5, padding:2 }}>🗑</button>
                   </td>
                 </tr>
               ))}
@@ -174,6 +254,60 @@ function BotonVolverCajeros({ onVolver }) {
   );
 }
 
+// Lista chica con "+ Agregar" y una X por ítem — usada para obras en curso y
+// supervisores, que no necesitan más que eso (a diferencia de los cajeros, que
+// además tienen saldo y edición de número).
+function GestorLista({ titulo, items, placeholder, onAgregar, onBorrar }) {
+  const [agregando, setAgregando] = useState(false);
+  const [valor, setValor] = useState("");
+  const [guardando, setGuardando] = useState(false);
+
+  const agregar = async () => {
+    if (!valor.trim() || guardando) return;
+    setGuardando(true);
+    const ok = await onAgregar(valor.trim());
+    setGuardando(false);
+    if (ok) { setValor(""); setAgregando(false); }
+  };
+
+  return (
+    <div style={{ marginBottom:18 }}>
+      <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:8 }}>
+        <div style={{ fontSize:12.5, fontWeight:700, color:C.text }}>{titulo}</div>
+        <button onClick={() => setAgregando(a => !a)}
+          style={{ padding:"4px 10px", borderRadius:8, border:`1px solid ${C.accent}`, background: agregando ? C.surface2 : "rgba(5,150,105,.08)",
+            color:C.accent, fontSize:11.5, fontWeight:700, cursor:"pointer" }}>
+          {agregando ? "Cancelar" : "+ Agregar"}
+        </button>
+      </div>
+      {agregando && (
+        <div style={{ display:"flex", gap:8, marginBottom:10 }}>
+          <input autoFocus value={valor} onChange={e=>setValor(e.target.value)} placeholder={placeholder}
+            onKeyDown={e => e.key === "Enter" && agregar()}
+            style={{ flex:1, padding:"7px 10px", border:`1px solid ${C.border}`, borderRadius:8, fontSize:12.5, outline:"none" }} />
+          <button onClick={agregar} disabled={guardando || !valor.trim()}
+            style={{ padding:"7px 14px", borderRadius:8, border:"none", background:C.accent, color:"#fff", fontWeight:700, fontSize:12.5, cursor:"pointer", opacity: guardando?0.6:1 }}>
+            Guardar
+          </button>
+        </div>
+      )}
+      {items.length === 0 ? (
+        <div style={{ color:C.muted, fontSize:12, padding:"2px 0" }}>Nada cargado todavía.</div>
+      ) : (
+        <div style={{ display:"flex", flexWrap:"wrap", gap:6 }}>
+          {items.map(it => (
+            <div key={it.id} style={{ display:"flex", alignItems:"center", gap:6, background:C.surface, border:`1px solid ${C.border}`, borderRadius:20, padding:"4px 6px 4px 12px", fontSize:12 }}>
+              <span>{it.label}</span>
+              <button onClick={() => onBorrar(it)} title="Quitar"
+                style={{ background:"none", border:"none", cursor:"pointer", color:C.muted, fontSize:12, padding:"2px 4px" }}>✕</button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function PanelCajaChica({ token, onSesionExpirada }) {
   const [cajeros, setCajeros] = useState([]);
   const [cargandoCajeros, setCargandoCajeros] = useState(true);
@@ -187,6 +321,77 @@ function PanelCajaChica({ token, onSesionExpirada }) {
   const [editTelefono, setEditTelefono] = useState("");
   const [editNombre, setEditNombre] = useState("");
   const [guardando, setGuardando] = useState(false);
+  const [obras, setObras] = useState([]);
+  const [supervisores, setSupervisores] = useState([]);
+
+  const cargarObras = async () => {
+    try {
+      const r = await fetch(`${API}/whatsapp/admin/caja-chica/obras`, { headers: { Authorization: `Bearer ${token}` } });
+      if (r.ok) setObras(await r.json());
+    } catch {}
+  };
+  const cargarSupervisores = async () => {
+    try {
+      const r = await fetch(`${API}/whatsapp/admin/caja-chica/supervisores`, { headers: { Authorization: `Bearer ${token}` } });
+      if (r.ok) setSupervisores(await r.json());
+    } catch {}
+  };
+  useEffect(() => { cargarObras(); cargarSupervisores(); }, []);
+
+  const agregarObra = async (nombre) => {
+    try {
+      const r = await fetch(`${API}/whatsapp/admin/caja-chica/obras`, {
+        method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ nombre }),
+      });
+      if (r.ok) { await cargarObras(); return true; }
+      const err = await r.json().catch(() => ({})); alert(err.detail || "No se pudo agregar"); return false;
+    } catch { alert("Error de conexión"); return false; }
+  };
+  const borrarObra = async (o) => {
+    if (!window.confirm(`¿Sacar "${o.label}" de obras en curso?`)) return;
+    try {
+      const r = await fetch(`${API}/whatsapp/admin/caja-chica/obras/${o.id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+      if (r.ok) await cargarObras(); else alert("No se pudo borrar");
+    } catch { alert("Error de conexión"); }
+  };
+
+  const agregarSupervisor = async (telefono) => {
+    try {
+      const r = await fetch(`${API}/whatsapp/admin/caja-chica/supervisores`, {
+        method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ telefono }),
+      });
+      if (r.ok) { await cargarSupervisores(); return true; }
+      const err = await r.json().catch(() => ({})); alert(err.detail || "No se pudo agregar"); return false;
+    } catch { alert("Error de conexión"); return false; }
+  };
+  const borrarSupervisor = async (s) => {
+    if (!window.confirm(`¿Sacar a ${s.label} de supervisores?`)) return;
+    try {
+      const r = await fetch(`${API}/whatsapp/admin/caja-chica/supervisores/${s.id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+      if (r.ok) await cargarSupervisores(); else alert("No se pudo borrar");
+    } catch { alert("Error de conexión"); }
+  };
+
+  const guardarMovimiento = async (movId, data) => {
+    try {
+      const r = await fetch(`${API}/whatsapp/admin/caja-chica/movimientos/${movId}`, {
+        method: "PUT", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+      });
+      if (r.ok) { if (seleccionadoId) await cargarDetalle(seleccionadoId, true); await cargarCajeros(); return true; }
+      const err = await r.json().catch(() => ({})); alert(err.detail || "No se pudo guardar"); return false;
+    } catch { alert("Error de conexión"); return false; }
+  };
+  const borrarMovimiento = async (movId) => {
+    if (!window.confirm("¿Borrar este movimiento? No se puede deshacer.")) return;
+    try {
+      const r = await fetch(`${API}/whatsapp/admin/caja-chica/movimientos/${movId}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+      if (r.ok) { if (seleccionadoId) await cargarDetalle(seleccionadoId, true); await cargarCajeros(); }
+      else alert("No se pudo borrar");
+    } catch { alert("Error de conexión"); }
+  };
 
   const cargarCajeros = async () => {
     try {
@@ -267,12 +472,18 @@ function PanelCajaChica({ token, onSesionExpirada }) {
     const cajero = cajeros.find(c => c.id === seleccionadoId);
     return (
       <DetalleCajero cajero={cajero} detalle={detalle} cargando={cargandoDetalle || !detalle}
-        onVolver={() => setSeleccionadoId(null)} onAbrirComprobante={abrirComprobante} />
+        obras={obras.map(o => o.nombre)} onVolver={() => setSeleccionadoId(null)} onAbrirComprobante={abrirComprobante}
+        onGuardarMovimiento={guardarMovimiento} onBorrarMovimiento={borrarMovimiento} />
     );
   }
 
   return (
     <div style={{ flex:1, overflowY:"auto", padding:14 }}>
+      <GestorLista titulo="Obras en curso" placeholder="Nombre de la obra"
+        items={obras.map(o => ({ id:o.id, label:o.nombre }))} onAgregar={agregarObra} onBorrar={borrarObra} />
+      <GestorLista titulo="Supervisores (pueden avisar transferencias y manejar obras por WhatsApp)" placeholder="Número (ej: 3482305155)"
+        items={supervisores.map(s => ({ id:s.id, label:s.nombre || s.telefono }))} onAgregar={agregarSupervisor} onBorrar={borrarSupervisor} />
+
       <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:12 }}>
         <div style={{ fontSize:12.5, fontWeight:700, color:C.text }}>Cajeros</div>
         <button onClick={() => setAgregando(a => !a)}
