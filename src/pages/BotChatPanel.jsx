@@ -397,6 +397,135 @@ function GestorObras({ obras, onAgregar, onEditar, onBorrar }) {
   );
 }
 
+// Cierre semanal: un vistazo rápido para Milagros, pensado para leerse en 10 segundos —
+// por obra tiene que leer whatsapp_bot/caja_chica.py (resumen_cierre/_desglose_cajero), acá
+// solo se pinta. Un solo botón para publicar a Control Financiero, sin editar nada acá
+// (eso se corrige por WhatsApp o en el detalle del cajero).
+function CierreSemanal({ token, telefono, onVolver, onPublicado }) {
+  const [datos, setDatos] = useState(null);
+  const [cargando, setCargando] = useState(true);
+  const [publicando, setPublicando] = useState(false);
+
+  const cargar = async () => {
+    try {
+      const r = await fetch(`${API}/whatsapp/admin/caja-chica/cierre?telefono=${encodeURIComponent(telefono)}`, { headers: { Authorization: `Bearer ${token}` } });
+      if (r.ok) setDatos(await r.json());
+    } catch {}
+    setCargando(false);
+  };
+  useEffect(() => { cargar(); }, [telefono]);
+
+  const publicar = async () => {
+    if (!window.confirm("¿Publicar todo esto a Control Financiero de FimaEstudio? No hace falta repetirlo después, cada cosa se publica una sola vez.")) return;
+    setPublicando(true);
+    try {
+      const r = await fetch(`${API}/whatsapp/admin/caja-chica/publicar-semana?telefono=${encodeURIComponent(telefono)}`, {
+        method: "POST", headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await r.json().catch(() => ({}));
+      alert(data.mensaje || (r.ok ? "Publicado." : "No se pudo publicar."));
+      if (r.ok) { await cargar(); onPublicado?.(); }
+    } catch { alert("Error de conexión"); }
+    setPublicando(false);
+  };
+
+  if (cargando || !datos) {
+    return (
+      <div style={{ flex:1, overflowY:"auto", padding:14 }}>
+        <BotonVolverCajeros onVolver={onVolver} />
+        <div style={{ padding:20, textAlign:"center", color:C.muted, fontSize:13.5 }}>Cargando...</div>
+      </div>
+    );
+  }
+
+  const pendientes = datos.borrador?.pendientes || [];
+  const porObraMP = Object.entries(datos.borrador?.por_obra || {});
+
+  return (
+    <div style={{ flex:1, overflowY:"auto", padding:14 }}>
+      <BotonVolverCajeros onVolver={onVolver} />
+      <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:14, flexWrap:"wrap", gap:8 }}>
+        <div style={{ fontSize:16, fontWeight:800, color:C.text }}>Cierre semanal</div>
+        <button onClick={publicar} disabled={publicando || !datos.puede_publicar}
+          title={datos.puede_publicar ? "" : "Hay movimientos del borrador de MercadoPago sin resolver"}
+          style={{ padding:"8px 16px", borderRadius:8, border:"none", background: datos.puede_publicar ? C.accent : C.surface2,
+            color: datos.puede_publicar ? "#fff" : C.muted, fontWeight:700, fontSize:13, cursor: datos.puede_publicar ? "pointer" : "default",
+            opacity: publicando ? 0.6 : 1 }}>
+          {publicando ? "Publicando..." : "Publicar a Control Financiero"}
+        </button>
+      </div>
+
+      {pendientes.length > 0 && (
+        <div style={{ background:"#fffbeb", border:"1px solid #fde68a", borderRadius:10, padding:"10px 14px", marginBottom:16, fontSize:13 }}>
+          ⚠️ {pendientes.length} movimiento(s) de MercadoPago sin asignar obra todavía — resolvelo por WhatsApp antes de publicar.
+        </div>
+      )}
+
+      {porObraMP.length > 0 && (
+        <div style={{ marginBottom:18 }}>
+          <div style={{ fontSize:12.5, fontWeight:700, color:C.text, marginBottom:8 }}>MercadoPago, por obra</div>
+          <div style={{ display:"flex", flexWrap:"wrap", gap:8 }}>
+            {porObraMP.sort((a,b) => (b[1].egresos-b[1].ingresos)-(a[1].egresos-a[1].ingresos)).map(([obra, d]) => (
+              <div key={obra} style={{ background:C.surface2, border:`1px solid ${C.border}`, borderRadius:8, padding:"6px 10px", fontSize:12.5 }}>
+                <span style={{ fontWeight:700 }}>{obra}</span>
+                <span style={{ color:C.muted, marginLeft:6, fontFamily:"'IBM Plex Mono',monospace" }}>{fmtMoneda(d.egresos - d.ingresos)}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div style={{ display:"flex", flexDirection:"column", gap:10 }}>
+        {(datos.cajeros || []).map(c => {
+          const porObra = Object.entries(c.por_obra || {}).sort((a,b) => b[1]-a[1]);
+          const saldo = c.saldo || 0;
+          return (
+            <div key={c.nombre} style={{ background:C.surface, border:`1px solid ${C.border}`, borderRadius:12, padding:14 }}>
+              <div style={{ display:"flex", justifyContent:"space-between", alignItems:"baseline", marginBottom:8, flexWrap:"wrap", gap:8 }}>
+                <div style={{ fontSize:14.5, fontWeight:800, color:C.text }}>{c.nombre}</div>
+                <div style={{ fontSize:17, fontWeight:800, fontFamily:"'IBM Plex Mono',monospace",
+                  color: saldo < 0 ? C.red : saldo > 0 ? C.green : C.muted }}>
+                  {saldo < 0 ? "Le debemos " : saldo > 0 ? "Tiene sin rendir " : ""}{fmtMoneda(Math.abs(saldo))}
+                </div>
+              </div>
+              {!c.hay_movimientos ? (
+                <div style={{ color:C.muted, fontSize:12.5 }}>Sin movimientos nuevos esta semana.</div>
+              ) : (
+                <div style={{ display:"flex", flexWrap:"wrap", gap:14, fontSize:12.5 }}>
+                  {Math.abs(c.saldo_anterior) > 0.5 && (
+                    <div>
+                      <span style={{ color:C.muted }}>{c.saldo_anterior > 0 ? "Venía a favor" : "Venía debiendo"}</span>{" "}
+                      <span style={{ fontWeight:700, fontFamily:"'IBM Plex Mono',monospace" }}>{fmtMoneda(Math.abs(c.saldo_anterior))}</span>
+                    </div>
+                  )}
+                  {c.transferencias > 0.5 && (
+                    <div>
+                      <span style={{ color:C.muted }}>Le transfirieron</span>{" "}
+                      <span style={{ fontWeight:700, fontFamily:"'IBM Plex Mono',monospace" }}>{fmtMoneda(c.transferencias)}</span>
+                    </div>
+                  )}
+                  {c.devoluciones > 0.5 && (
+                    <div>
+                      <span style={{ color:C.muted }}>Devolvió</span>{" "}
+                      <span style={{ fontWeight:700, fontFamily:"'IBM Plex Mono',monospace" }}>{fmtMoneda(c.devoluciones)}</span>
+                    </div>
+                  )}
+                  {porObra.map(([obra, monto]) => (
+                    <div key={obra}>
+                      <span style={{ color:C.muted }}>{obra}</span>{" "}
+                      <span style={{ fontWeight:700, fontFamily:"'IBM Plex Mono',monospace" }}>{fmtMoneda(monto)}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 function PanelCajaChica({ token, onSesionExpirada }) {
   const [cajeros, setCajeros] = useState([]);
   const [cargandoCajeros, setCargandoCajeros] = useState(true);
@@ -412,6 +541,7 @@ function PanelCajaChica({ token, onSesionExpirada }) {
   const [guardando, setGuardando] = useState(false);
   const [obras, setObras] = useState([]);
   const [supervisores, setSupervisores] = useState([]);
+  const [mostrandoCierre, setMostrandoCierre] = useState(false);
 
   const cargarObras = async () => {
     try {
@@ -576,11 +706,27 @@ function PanelCajaChica({ token, onSesionExpirada }) {
     );
   }
 
+  const telefonoCierre = supervisores[0]?.telefono || cajeros[0]?.telefono;
+  if (mostrandoCierre && telefonoCierre) {
+    return (
+      <CierreSemanal token={token} telefono={telefonoCierre} onVolver={() => setMostrandoCierre(false)}
+        onPublicado={cargarCajeros} />
+    );
+  }
+
   return (
     <div style={{ flex:1, overflowY:"auto", padding:14 }}>
       <GestorObras obras={obras} onAgregar={agregarObra} onEditar={editarObra} onBorrar={borrarObra} />
       <GestorLista titulo="Supervisores (pueden avisar transferencias y manejar obras por WhatsApp)" placeholder="Número (ej: 3482305155)"
         items={supervisores.map(s => ({ id:s.id, label:s.nombre || s.telefono }))} onAgregar={agregarSupervisor} onBorrar={borrarSupervisor} />
+
+      {telefonoCierre && (
+        <button onClick={() => setMostrandoCierre(true)}
+          style={{ width:"100%", padding:"12px 14px", borderRadius:10, border:`1px solid ${C.accent}`, background:"rgba(5,150,105,.08)",
+            color:C.accent, fontWeight:800, fontSize:13.5, cursor:"pointer", marginBottom:18 }}>
+          📋 Cierre semanal
+        </button>
+      )}
 
       <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:12 }}>
         <div style={{ fontSize:12.5, fontWeight:700, color:C.text }}>Cajeros</div>
