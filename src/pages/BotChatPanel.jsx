@@ -415,7 +415,7 @@ function GestorObras({ obras, onAgregar, onEditar, onBorrar }) {
 function CierreSemanal({ token, telefono, onVolver, onPublicado }) {
   const [datos, setDatos] = useState(null);
   const [cargando, setCargando] = useState(true);
-  const [publicando, setPublicando] = useState(false);
+  const [publicandoTelefono, setPublicandoTelefono] = useState(null); // teléfono que se está publicando ahora, o null
 
   const cargar = async () => {
     try {
@@ -426,18 +426,21 @@ function CierreSemanal({ token, telefono, onVolver, onPublicado }) {
   };
   useEffect(() => { cargar(); }, [telefono]);
 
-  const publicar = async () => {
-    if (!window.confirm("¿Publicar todo esto a Control Financiero de FimaEstudio? No hace falta repetirlo después, cada cosa se publica una sola vez.")) return;
-    setPublicando(true);
+  // De a una persona por vez: soloTelefono=telefono (el de esta pantalla) publica solo el
+  // borrador de MercadoPago; soloTelefono=el de un cajero publica solo sus propios gastos.
+  // Nunca junta a todos en un solo envío.
+  const publicar = async (soloTelefono, etiqueta) => {
+    if (!window.confirm(`¿Publicar lo de ${etiqueta} a Control Financiero de FimaEstudio? No hace falta repetirlo después, cada cosa se publica una sola vez.`)) return;
+    setPublicandoTelefono(soloTelefono);
     try {
-      const r = await fetch(`${API}/whatsapp/admin/caja-chica/publicar-semana?telefono=${encodeURIComponent(telefono)}`, {
+      const r = await fetch(`${API}/whatsapp/admin/caja-chica/publicar-semana?telefono=${encodeURIComponent(telefono)}&solo_telefono=${encodeURIComponent(soloTelefono)}`, {
         method: "POST", headers: { Authorization: `Bearer ${token}` },
       });
       const data = await r.json().catch(() => ({}));
       alert(data.mensaje || (r.ok ? "Publicado." : "No se pudo publicar."));
       if (r.ok) { await cargar(); onPublicado?.(); }
     } catch { alert("Error de conexión"); }
-    setPublicando(false);
+    setPublicandoTelefono(null);
   };
 
   if (cargando || !datos) {
@@ -460,13 +463,17 @@ function CierreSemanal({ token, telefono, onVolver, onPublicado }) {
           <div style={{ fontSize:16, fontWeight:800, color:C.text }}>Cierre semanal</div>
           {datos.semana_texto && <div style={{ fontSize:12, color:C.muted }}>{datos.semana_texto}</div>}
         </div>
-        <button onClick={publicar} disabled={publicando || !datos.puede_publicar}
+        <button onClick={() => publicar(telefono, "MercadoPago")} disabled={!!publicandoTelefono || !datos.puede_publicar || porObraMP.length === 0}
           title={datos.puede_publicar ? "" : "Hay movimientos del borrador de MercadoPago sin resolver"}
-          style={{ padding:"8px 16px", borderRadius:8, border:"none", background: datos.puede_publicar ? C.accent : C.surface2,
-            color: datos.puede_publicar ? "#fff" : C.muted, fontWeight:700, fontSize:13, cursor: datos.puede_publicar ? "pointer" : "default",
-            opacity: publicando ? 0.6 : 1 }}>
-          {publicando ? "Publicando..." : "Publicar a Control Financiero"}
+          style={{ padding:"8px 16px", borderRadius:8, border:"none", background: (datos.puede_publicar && porObraMP.length > 0) ? C.accent : C.surface2,
+            color: (datos.puede_publicar && porObraMP.length > 0) ? "#fff" : C.muted, fontWeight:700, fontSize:13,
+            cursor: (datos.puede_publicar && porObraMP.length > 0) ? "pointer" : "default",
+            opacity: publicandoTelefono === telefono ? 0.6 : 1 }}>
+          {publicandoTelefono === telefono ? "Publicando..." : "Publicar MercadoPago"}
         </button>
+      </div>
+      <div style={{ fontSize:11.5, color:C.muted, marginTop:-10, marginBottom:14 }}>
+        Se publica de a una persona por vez — el botón de arriba es solo el borrador de MercadoPago; cada cajero tiene el suyo más abajo.
       </div>
 
       {pendientes.length > 0 && (
@@ -497,9 +504,18 @@ function CierreSemanal({ token, telefono, onVolver, onPublicado }) {
             <div key={c.nombre} style={{ background:C.surface, border:`1px solid ${C.border}`, borderRadius:12, padding:14 }}>
               <div style={{ display:"flex", justifyContent:"space-between", alignItems:"baseline", marginBottom:8, flexWrap:"wrap", gap:8 }}>
                 <div style={{ fontSize:14.5, fontWeight:800, color:C.text }}>{c.nombre}</div>
-                <div style={{ fontSize:17, fontWeight:800, fontFamily:"'IBM Plex Mono',monospace",
-                  color: saldo < 0 ? C.red : saldo > 0 ? C.green : C.muted }}>
-                  {saldo < 0 ? "Le debemos " : saldo > 0 ? "Tiene sin rendir " : ""}{fmtMoneda(Math.abs(saldo))}
+                <div style={{ display:"flex", alignItems:"center", gap:10 }}>
+                  <div style={{ fontSize:17, fontWeight:800, fontFamily:"'IBM Plex Mono',monospace",
+                    color: saldo < 0 ? C.red : saldo > 0 ? C.green : C.muted }}>
+                    {saldo < 0 ? "Le debemos " : saldo > 0 ? "Tiene sin rendir " : ""}{fmtMoneda(Math.abs(saldo))}
+                  </div>
+                  {c.pendientes_publicar > 0 && (
+                    <button onClick={() => publicar(c.telefono, c.nombre)} disabled={!!publicandoTelefono}
+                      style={{ padding:"5px 10px", borderRadius:7, border:`1px solid ${C.accent}`, background:"rgba(5,150,105,.08)",
+                        color:C.accent, fontWeight:700, fontSize:11.5, cursor:"pointer", opacity: publicandoTelefono ? 0.6 : 1, whiteSpace:"nowrap" }}>
+                      {publicandoTelefono === c.telefono ? "Publicando..." : `Publicar (${c.pendientes_publicar})`}
+                    </button>
+                  )}
                 </div>
               </div>
               {!c.hay_movimientos ? (
