@@ -161,7 +161,10 @@ function DetalleCajero({ cajero, detalle, cargando, obras, onVolver, onAbrirComp
         </div>
         <div style={{ flex:"1 1 140px", background:C.surface, border:`1px solid ${C.border}`, borderRadius:12, padding:"12px 14px" }}>
           <div style={{ fontSize:11, color:C.muted, textTransform:"uppercase", letterSpacing:"0.5px" }}>Gastado</div>
-          <div style={{ fontSize:19, fontWeight:800, color:C.text, fontFamily:"'IBM Plex Mono',monospace" }}>{fmtMoneda(detalle.egresos)}</div>
+          <div style={{ fontSize:19, fontWeight:800, color:C.text, fontFamily:"'IBM Plex Mono',monospace" }}>{fmtMoneda(detalle.egresos + (detalle.mp_egresos || 0))}</div>
+          {detalle.mp_egresos > 0.5 && (
+            <div style={{ fontSize:10.5, color:C.muted, marginTop:2 }}>incluye {fmtMoneda(detalle.mp_egresos)} de MercadoPago</div>
+          )}
         </div>
         <div style={{ flex:"1 1 140px", background: saldo < 0 ? "#fef2f2" : "#f0fdf4", border:`1px solid ${saldo < 0 ? "#fecaca" : "#bbf7d0"}`, borderRadius:12, padding:"12px 14px" }}>
           <div style={{ fontSize:11, color: saldo < 0 ? C.red : C.green, textTransform:"uppercase", letterSpacing:"0.5px" }}>
