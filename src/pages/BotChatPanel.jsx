@@ -218,8 +218,15 @@ function DetalleCajero({ cajero, detalle, cargando, obras, onVolver, onAbrirComp
                       : m.tipo === "ingreso"
                       ? <span style={{ color:C.accent, fontWeight:700 }}>Ingreso</span>
                       : <span style={{ color:C.text }}>Gasto{m.plata_propia ? " 💸" : ""}{m.completo === false ? " ⏳" : ""}</span>}
+                    {m.es_borrador && (
+                      <span title="Cargado de una captura de MercadoPago/banco"
+                        style={{ fontSize:9.5, fontWeight:700, color:C.accent2, background:"#f5f3ff", border:"1px solid #ddd6fe",
+                          borderRadius:4, padding:"1px 4px", marginLeft:5 }}>MP</span>
+                    )}
                   </td>
-                  <td style={{ padding:"8px 10px", fontWeight:700, whiteSpace:"nowrap" }}>{m.obra || "—"}</td>
+                  <td style={{ padding:"8px 10px", fontWeight:700, whiteSpace:"nowrap", color: m.obra ? C.text : C.warn }}>
+                    {m.obra || (m.es_borrador ? "¿A qué obra?" : "—")}
+                  </td>
                   <td style={{ padding:"8px 10px" }}>{m.concepto || "—"}</td>
                   <td style={{ padding:"8px 10px", color:C.muted }}>{m.proveedor || "—"}</td>
                   <td style={{ padding:"8px 10px", fontWeight:700, whiteSpace:"nowrap", fontFamily:"'IBM Plex Mono',monospace",
@@ -235,10 +242,14 @@ function DetalleCajero({ cajero, detalle, cargando, obras, onVolver, onAbrirComp
                     )}
                   </td>
                   <td style={{ padding:"8px 10px", whiteSpace:"nowrap" }}>
-                    <button onClick={() => setEditandoMovId(m.id)} title="Corregir"
-                      style={{ background:"none", border:"none", cursor:"pointer", color:C.muted, fontSize:13, padding:2 }}>✎</button>
-                    <button onClick={() => onBorrarMovimiento(m.id)} title="Borrar"
-                      style={{ background:"none", border:"none", cursor:"pointer", color:C.muted, fontSize:12.5, padding:2 }}>🗑</button>
+                    {!m.es_borrador && (
+                      <>
+                        <button onClick={() => setEditandoMovId(m.id)} title="Corregir"
+                          style={{ background:"none", border:"none", cursor:"pointer", color:C.muted, fontSize:13, padding:2 }}>✎</button>
+                        <button onClick={() => onBorrarMovimiento(m.id)} title="Borrar"
+                          style={{ background:"none", border:"none", cursor:"pointer", color:C.muted, fontSize:12.5, padding:2 }}>🗑</button>
+                      </>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -445,7 +456,10 @@ function CierreSemanal({ token, telefono, onVolver, onPublicado }) {
     <div style={{ flex:1, overflowY:"auto", padding:14 }}>
       <BotonVolverCajeros onVolver={onVolver} />
       <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:14, flexWrap:"wrap", gap:8 }}>
-        <div style={{ fontSize:16, fontWeight:800, color:C.text }}>Cierre semanal</div>
+        <div>
+          <div style={{ fontSize:16, fontWeight:800, color:C.text }}>Cierre semanal</div>
+          {datos.semana_texto && <div style={{ fontSize:12, color:C.muted }}>{datos.semana_texto}</div>}
+        </div>
         <button onClick={publicar} disabled={publicando || !datos.puede_publicar}
           title={datos.puede_publicar ? "" : "Hay movimientos del borrador de MercadoPago sin resolver"}
           style={{ padding:"8px 16px", borderRadius:8, border:"none", background: datos.puede_publicar ? C.accent : C.surface2,
