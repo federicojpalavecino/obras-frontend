@@ -129,7 +129,45 @@ function FilaMovimientoEdicion({ m, onGuardar, onCancelar }) {
   );
 }
 
-function DetalleCajero({ cajero, detalle, cargando, obras, onVolver, onAbrirComprobante, onGuardarMovimiento, onBorrarMovimiento }) {
+function SelectorSemana({ detalle, semanaVista, onCambiarSemana }) {
+  if (!detalle?.semana_inicio) return null;
+  const esSemanaActual = !semanaVista;
+  const shift = (dias) => {
+    const base = new Date(detalle.semana_inicio + "T00:00:00");
+    base.setDate(base.getDate() + dias);
+    onCambiarSemana(base.toISOString().slice(0, 10));
+  };
+  const pendientes = detalle.otras_semanas_pendientes || [];
+  return (
+    <div style={{ marginBottom:14 }}>
+      <div style={{ display:"flex", alignItems:"center", gap:8, background:C.surface2, border:`1px solid ${C.border}`, borderRadius:10, padding:"8px 10px", width:"fit-content" }}>
+        <button onClick={() => shift(-7)} style={{ border:"none", background:"none", cursor:"pointer", fontSize:15, color:C.text, padding:"2px 6px" }}>‹</button>
+        <div style={{ fontSize:12.5, fontWeight:700, color:C.text, fontFamily:"'IBM Plex Mono',monospace" }}>
+          {fmtFecha(detalle.semana_inicio)} – {fmtFecha(detalle.semana_fin)}
+        </div>
+        <button onClick={() => shift(7)} style={{ border:"none", background:"none", cursor:"pointer", fontSize:15, color:C.text, padding:"2px 6px" }}>›</button>
+        {!esSemanaActual && (
+          <button onClick={() => onCambiarSemana(null)} style={{ border:`1px solid ${C.border}`, background:C.surface, borderRadius:6, cursor:"pointer", fontSize:11, color:C.muted, padding:"3px 8px", marginLeft:4 }}>
+            Hoy
+          </button>
+        )}
+      </div>
+      {pendientes.length > 0 && (
+        <div style={{ marginTop:8, background:"#fffbeb", border:"1px solid #fde68a", borderRadius:8, padding:"8px 10px", fontSize:12, color:C.warn }}>
+          ⚠️ Hay gastos de {pendientes.length === 1 ? "una semana anterior" : `${pendientes.length} semanas anteriores`} sin exportar a Control Financiero
+          {" "}— se muestran igual abajo aunque no sean de esta semana.
+          {" "}{pendientes.map((d, i) => (
+            <button key={d} onClick={() => onCambiarSemana(d)} style={{ border:"none", background:"none", color:C.warn, textDecoration:"underline", cursor:"pointer", fontSize:12, padding:0, marginLeft: i===0?4:6 }}>
+              {fmtFecha(d)}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function DetalleCajero({ cajero, detalle, cargando, obras, onVolver, onAbrirComprobante, onGuardarMovimiento, onBorrarMovimiento, semanaVista, onCambiarSemana }) {
   const [editandoMovId, setEditandoMovId] = useState(null);
 
   if (cargando || !detalle) {
@@ -173,6 +211,8 @@ function DetalleCajero({ cajero, detalle, cargando, obras, onVolver, onAbrirComp
           <div style={{ fontSize:19, fontWeight:800, color: saldo < 0 ? C.red : C.green, fontFamily:"'IBM Plex Mono',monospace" }}>{fmtMoneda(Math.abs(saldo))}</div>
         </div>
       </div>
+
+      <SelectorSemana detalle={detalle} semanaVista={semanaVista} onCambiarSemana={onCambiarSemana} />
 
       {porObra.length > 0 && (
         <div style={{ marginBottom:18 }}>
@@ -565,6 +605,7 @@ function PanelCajaChica({ token, onSesionExpirada }) {
   const [seleccionadoId, setSeleccionadoId] = useState(null);
   const [detalle, setDetalle] = useState(null);
   const [cargandoDetalle, setCargandoDetalle] = useState(false);
+  const [semanaVista, setSemanaVista] = useState(null); // null = semana actual
   const [agregando, setAgregando] = useState(false);
   const [nuevoTelefono, setNuevoTelefono] = useState("");
   const [nuevoNombre, setNuevoNombre] = useState("");
@@ -642,7 +683,7 @@ function PanelCajaChica({ token, onSesionExpirada }) {
         method: "PUT", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
         body: JSON.stringify(data),
       });
-      if (r.ok) { if (seleccionadoId) await cargarDetalle(seleccionadoId, true); await cargarCajeros(); return true; }
+      if (r.ok) { if (seleccionadoId) await cargarDetalle(seleccionadoId, true, semanaVista); await cargarCajeros(); return true; }
       const err = await r.json().catch(() => ({})); alert(err.detail || "No se pudo guardar"); return false;
     } catch { alert("Error de conexión"); return false; }
   };
@@ -650,7 +691,7 @@ function PanelCajaChica({ token, onSesionExpirada }) {
     if (!window.confirm("¿Borrar este movimiento? No se puede deshacer.")) return;
     try {
       const r = await fetch(`${API}/whatsapp/admin/caja-chica/movimientos/${movId}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
-      if (r.ok) { if (seleccionadoId) await cargarDetalle(seleccionadoId, true); await cargarCajeros(); }
+      if (r.ok) { if (seleccionadoId) await cargarDetalle(seleccionadoId, true, semanaVista); await cargarCajeros(); }
       else alert("No se pudo borrar");
     } catch { alert("Error de conexión"); }
   };
@@ -666,10 +707,11 @@ function PanelCajaChica({ token, onSesionExpirada }) {
 
   useEffect(() => { cargarCajeros(); const t = setInterval(() => cargarCajeros(), 15000); return () => clearInterval(t); }, []);
 
-  const cargarDetalle = async (id, silencioso) => {
+  const cargarDetalle = async (id, silencioso, semana) => {
     if (!silencioso) setCargandoDetalle(true);
     try {
-      const r = await fetch(`${API}/whatsapp/admin/caja-chica/cajeros/${id}/detalle`, { headers: { Authorization: `Bearer ${token}` } });
+      const q = semana ? `?semana=${semana}` : "";
+      const r = await fetch(`${API}/whatsapp/admin/caja-chica/cajeros/${id}/detalle${q}`, { headers: { Authorization: `Bearer ${token}` } });
       if (r.ok) setDetalle(await r.json());
       else if (r.status === 401) return onSesionExpirada();
     } catch {}
@@ -678,10 +720,10 @@ function PanelCajaChica({ token, onSesionExpirada }) {
 
   useEffect(() => {
     if (!seleccionadoId) { setDetalle(null); return; }
-    cargarDetalle(seleccionadoId);
-    const t = setInterval(() => cargarDetalle(seleccionadoId, true), 15000);
+    cargarDetalle(seleccionadoId, false, semanaVista);
+    const t = setInterval(() => cargarDetalle(seleccionadoId, true, semanaVista), 15000);
     return () => clearInterval(t);
-  }, [seleccionadoId]);
+  }, [seleccionadoId, semanaVista]);
 
   const agregarCajero = async () => {
     if (!nuevoTelefono.trim() || guardando) return;
@@ -734,8 +776,10 @@ function PanelCajaChica({ token, onSesionExpirada }) {
     const cajero = cajeros.find(c => c.id === seleccionadoId);
     return (
       <DetalleCajero cajero={cajero} detalle={detalle} cargando={cargandoDetalle || !detalle}
-        obras={obras.map(o => o.nombre)} onVolver={() => setSeleccionadoId(null)} onAbrirComprobante={abrirComprobante}
-        onGuardarMovimiento={guardarMovimiento} onBorrarMovimiento={borrarMovimiento} />
+        obras={obras.map(o => o.nombre)}
+        onVolver={() => { setSeleccionadoId(null); setSemanaVista(null); }} onAbrirComprobante={abrirComprobante}
+        onGuardarMovimiento={guardarMovimiento} onBorrarMovimiento={borrarMovimiento}
+        semanaVista={semanaVista} onCambiarSemana={setSemanaVista} />
     );
   }
 
