@@ -6,7 +6,7 @@
 // vez (lista de conversaciones O la conversación abierta, con "volver"), para
 // que funcione igual de bien instalada en el celular que en escritorio.
 import { useState, useEffect, useLayoutEffect, useRef } from "react";
-import { Bell, BellOff, ChevronLeft, Send, Star } from "lucide-react";
+import { AlertTriangle, Bell, BellOff, ChevronLeft, Send, Star } from "lucide-react";
 import { pushSoportado, pushEstado, activarPushAdmin } from "../pushAdmin";
 
 const API = process.env.REACT_APP_API_URL || "https://obras-backend-production.up.railway.app";
@@ -154,8 +154,8 @@ function SelectorSemana({ detalle, semanaVista, onCambiarSemana }) {
       </div>
       {pendientes.length > 0 && (
         <div style={{ marginTop:8, background:"#fffbeb", border:"1px solid #fde68a", borderRadius:8, padding:"8px 10px", fontSize:12, color:C.warn }}>
-          ⚠️ Hay gastos de {pendientes.length === 1 ? "una semana anterior" : `${pendientes.length} semanas anteriores`} sin exportar a Control Financiero
-          {" "}— se muestran igual abajo aunque no sean de esta semana.
+          <AlertTriangle size={13} style={{ verticalAlign:"-2px", marginRight:4 }} />
+          Hay gastos de {pendientes.length === 1 ? "una semana anterior" : `${pendientes.length} semanas anteriores`} sin exportar a Control Financiero:
           {" "}{pendientes.map((d, i) => (
             <button key={d} onClick={() => onCambiarSemana(d)} style={{ border:"none", background:"none", color:C.warn, textDecoration:"underline", cursor:"pointer", fontSize:12, padding:0, marginLeft: i===0?4:6 }}>
               {fmtFecha(d)}
@@ -163,6 +163,71 @@ function SelectorSemana({ detalle, semanaVista, onCambiarSemana }) {
           ))}
         </div>
       )}
+    </div>
+  );
+}
+
+// Saldo positivo = tiene plata de FIMA en mano sin rendir; negativo = puso de su
+// bolsillo y le debemos. Mismo signo que saldo_de en whatsapp_bot/caja_chica.py.
+function textoSaldo(n) {
+  if (n > 0.5) return { label:"Tiene sin rendir", color:C.green, bg:"#f0fdf4", borde:"#bbf7d0" };
+  if (n < -0.5) return { label:"Le debemos", color:C.red, bg:"#fef2f2", borde:"#fecaca" };
+  return { label:"En cero", color:C.muted, bg:C.surface, borde:C.border };
+}
+
+function BalanceSemana({ sem }) {
+  const ant = textoSaldo(sem.saldo_anterior);
+  const cierre = textoSaldo(sem.saldo_cierre);
+  const gastado = (sem.egresos || 0) + (sem.mp_egresos || 0);
+  const mono = { fontFamily:"'IBM Plex Mono',monospace" };
+  const etiqueta = { fontSize:11, textTransform:"uppercase", letterSpacing:"0.5px" };
+  const caja = { flex:"1 1 130px", borderRadius:12, padding:"12px 14px" };
+  const fila = (label, monto, signo) => Math.abs(monto) > 0.5 && (
+    <div style={{ display:"flex", justifyContent:"space-between", gap:12, fontSize:12.5, padding:"3px 0" }}>
+      <span style={{ color:C.muted }}>{label}</span>
+      <span style={{ ...mono, fontWeight:700, color:C.text }}>{signo}{fmtMoneda(Math.abs(monto))}</span>
+    </div>
+  );
+  return (
+    <div style={{ marginBottom:16 }}>
+      <div style={{ display:"flex", gap:10, flexWrap:"wrap", alignItems:"stretch" }}>
+        <div style={{ ...caja, background:ant.bg, border:`1px solid ${ant.borde}` }}>
+          <div style={{ ...etiqueta, color:C.muted }}>Venía de la semana anterior</div>
+          <div style={{ fontSize:19, fontWeight:800, color:ant.color, ...mono }}>{fmtMoneda(Math.abs(sem.saldo_anterior))}</div>
+          <div style={{ fontSize:11, color:ant.color, marginTop:2 }}>{ant.label}</div>
+        </div>
+        <div style={{ ...caja, background:C.surface, border:`1px solid ${C.border}` }}>
+          <div style={{ ...etiqueta, color:C.muted }}>Transferido esta semana</div>
+          <div style={{ fontSize:19, fontWeight:800, color:C.text, ...mono }}>{fmtMoneda(sem.transferencias)}</div>
+        </div>
+        <div style={{ ...caja, background:C.surface, border:`1px solid ${C.border}` }}>
+          <div style={{ ...etiqueta, color:C.muted }}>Gastado esta semana</div>
+          <div style={{ fontSize:19, fontWeight:800, color:C.text, ...mono }}>{fmtMoneda(gastado)}</div>
+          {sem.mp_egresos > 0.5 && (
+            <div style={{ fontSize:10.5, color:C.muted, marginTop:2 }}>incluye {fmtMoneda(sem.mp_egresos)} de MercadoPago</div>
+          )}
+        </div>
+        <div style={{ ...caja, background:cierre.bg, border:`1px solid ${cierre.borde}` }}>
+          <div style={{ ...etiqueta, color:C.muted }}>Cierra la semana</div>
+          <div style={{ fontSize:19, fontWeight:800, color:cierre.color, ...mono }}>{fmtMoneda(Math.abs(sem.saldo_cierre))}</div>
+          <div style={{ fontSize:11, color:cierre.color, marginTop:2 }}>{cierre.label}</div>
+        </div>
+      </div>
+      <div style={{ marginTop:10, background:C.surface2, border:`1px solid ${C.border}`, borderRadius:10, padding:"8px 12px", maxWidth:420 }}>
+        <div style={{ display:"flex", justifyContent:"space-between", gap:12, fontSize:12.5, padding:"3px 0" }}>
+          <span style={{ color:C.muted }}>Saldo al empezar la semana</span>
+          <span style={{ ...mono, fontWeight:700, color:ant.color }}>{sem.saldo_anterior < -0.5 ? "-" : ""}{fmtMoneda(Math.abs(sem.saldo_anterior))}</span>
+        </div>
+        {fila("+ Transferencias", sem.transferencias, "+")}
+        {fila("+ Ingresos", sem.ingresos, "+")}
+        {fila("± Ajustes", sem.ajustes, sem.ajustes < 0 ? "-" : "+")}
+        {fila("− Gastos", sem.egresos, "-")}
+        {fila("− Devoluciones", sem.devoluciones, "-")}
+        <div style={{ display:"flex", justifyContent:"space-between", gap:12, fontSize:13, padding:"5px 0 2px", marginTop:3, borderTop:`1px solid ${C.border}` }}>
+          <span style={{ fontWeight:700, color:C.text }}>Saldo al cerrar la semana</span>
+          <span style={{ ...mono, fontWeight:800, color:cierre.color }}>{sem.saldo_cierre < -0.5 ? "-" : ""}{fmtMoneda(Math.abs(sem.saldo_cierre))}</span>
+        </div>
+      </div>
     </div>
   );
 }
@@ -178,8 +243,8 @@ function DetalleCajero({ cajero, detalle, cargando, obras, onVolver, onAbrirComp
       </div>
     );
   }
-  const saldo = detalle.saldo || 0;
-  const porObra = Object.entries(detalle.por_obra || {}).sort((a,b) => b[1]-a[1]);
+  const sem = detalle.semana || { saldo_anterior:0, transferencias:0, ingresos:0, egresos:0, ajustes:0, devoluciones:0, neto:0, saldo_cierre:0, por_obra:{}, mp_egresos:0 };
+  const porObra = Object.entries(sem.por_obra || {}).sort((a,b) => b[1]-a[1]);
   const movimientos = detalle.movimientos || [];
 
   const guardarMov = async (id, data) => {
@@ -192,31 +257,13 @@ function DetalleCajero({ cajero, detalle, cargando, obras, onVolver, onAbrirComp
       <BotonVolverCajeros onVolver={onVolver} />
       <div style={{ fontSize:16, fontWeight:800, color:C.text, marginBottom:14 }}>{cajero?.nombre || cajero?.telefono}</div>
 
-      <div style={{ display:"flex", gap:10, marginBottom:16, flexWrap:"wrap" }}>
-        <div style={{ flex:"1 1 140px", background:C.surface, border:`1px solid ${C.border}`, borderRadius:12, padding:"12px 14px" }}>
-          <div style={{ fontSize:11, color:C.muted, textTransform:"uppercase", letterSpacing:"0.5px" }}>Transferido</div>
-          <div style={{ fontSize:19, fontWeight:800, color:C.text, fontFamily:"'IBM Plex Mono',monospace" }}>{fmtMoneda(detalle.transferencias)}</div>
-        </div>
-        <div style={{ flex:"1 1 140px", background:C.surface, border:`1px solid ${C.border}`, borderRadius:12, padding:"12px 14px" }}>
-          <div style={{ fontSize:11, color:C.muted, textTransform:"uppercase", letterSpacing:"0.5px" }}>Gastado</div>
-          <div style={{ fontSize:19, fontWeight:800, color:C.text, fontFamily:"'IBM Plex Mono',monospace" }}>{fmtMoneda(detalle.egresos + (detalle.mp_egresos || 0))}</div>
-          {detalle.mp_egresos > 0.5 && (
-            <div style={{ fontSize:10.5, color:C.muted, marginTop:2 }}>incluye {fmtMoneda(detalle.mp_egresos)} de MercadoPago</div>
-          )}
-        </div>
-        <div style={{ flex:"1 1 140px", background: saldo < 0 ? "#fef2f2" : "#f0fdf4", border:`1px solid ${saldo < 0 ? "#fecaca" : "#bbf7d0"}`, borderRadius:12, padding:"12px 14px" }}>
-          <div style={{ fontSize:11, color: saldo < 0 ? C.red : C.green, textTransform:"uppercase", letterSpacing:"0.5px" }}>
-            {saldo < 0 ? "Le debemos" : saldo > 0 ? "Tiene sin rendir" : "Saldo"}
-          </div>
-          <div style={{ fontSize:19, fontWeight:800, color: saldo < 0 ? C.red : C.green, fontFamily:"'IBM Plex Mono',monospace" }}>{fmtMoneda(Math.abs(saldo))}</div>
-        </div>
-      </div>
-
       <SelectorSemana detalle={detalle} semanaVista={semanaVista} onCambiarSemana={onCambiarSemana} />
+
+      <BalanceSemana sem={sem} />
 
       {porObra.length > 0 && (
         <div style={{ marginBottom:18 }}>
-          <div style={{ fontSize:12.5, fontWeight:700, color:C.text, marginBottom:8 }}>Por obra</div>
+          <div style={{ fontSize:12.5, fontWeight:700, color:C.text, marginBottom:8 }}>Por obra, esta semana</div>
           <div style={{ display:"flex", flexWrap:"wrap", gap:8 }}>
             {porObra.map(([obra, monto]) => (
               <div key={obra} style={{ background:C.surface2, border:`1px solid ${C.border}`, borderRadius:8, padding:"6px 10px", fontSize:12.5 }}>
@@ -233,7 +280,7 @@ function DetalleCajero({ cajero, detalle, cargando, obras, onVolver, onAbrirComp
         {(obras || []).map(o => <option key={o} value={o} />)}
       </datalist>
       {movimientos.length === 0 ? (
-        <div style={{ color:C.muted, fontSize:13, textAlign:"center", padding:20 }}>Todavía no hay movimientos</div>
+        <div style={{ color:C.muted, fontSize:13, textAlign:"center", padding:20 }}>Sin movimientos esta semana</div>
       ) : (
         <div style={{ background:C.surface, border:`1px solid ${C.border}`, borderRadius:12, overflow:"hidden" }}>
           <table style={{ width:"100%", borderCollapse:"collapse", fontSize:12.5 }}>
