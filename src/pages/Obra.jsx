@@ -3,6 +3,7 @@ import { useParams, useNavigate } from "react-router-dom";
 import { ArrowLeft, Printer, TrendingUp, Award, BarChart2, FileText, DollarSign, Users, ShoppingCart, CheckCircle, Paperclip } from "lucide-react";
 import api from "../cotizador/api";
 import MenuAcciones from "../shared/MenuAcciones";
+import ResumenCertificacion from "../shared/ResumenCertificacion";
 import VideoTutorial from "../components/VideoTutorial";
 import { imprimirHTML, plantillaDocumentoLegal } from '../utils/imprimir';
 const fmt = (n) => "$" + Math.round(n || 0).toLocaleString("es-AR");
@@ -1967,13 +1968,15 @@ ${extraPagosSub}
                 <div style={{ fontSize: 15, fontWeight: 700 }}>Certificados de avance</div>
                 <div style={{ fontSize: 12, color: C.muted }}>
                   {certificados.length} certificado{certificados.length !== 1 ? "s" : ""} emitido{certificados.length !== 1 ? "s" : ""}
-                  {certificados.length > 0 && ` · Acumulado: ${fmt(certificados[certificados.length-1]?.monto_acumulado || 0)}`}
+                  {certificados.length > 0 && ` · Acumulado: ${fmt(certificados[certificados.length-1]?.total_acumulado ?? certificados[certificados.length-1]?.monto_acumulado ?? 0)}`}
                 </div>
               </div>
               <button onClick={() => navigate(`/cotizador/presupuesto/${id}/certificado`)} style={btn(C.accent2)}>
                 + Emitir certificado
               </button>
             </div>
+
+            {certificados.length > 0 && <ResumenCertificacion presupuestoId={id} recarga={cobros} />}
 
             {certificados.length === 0 ? (
               <div style={{ background: C.surface, border: `1px solid ${C.border}`, borderRadius: 12, padding: 40, textAlign: "center" }}>
@@ -1995,8 +1998,10 @@ ${extraPagosSub}
                   // la proporción pactada, no de una sola vez: evita que el
                   // primer certificado se coma todo el anticipo disponible.
                   const pctAnticipo = contrato?.anticipo_amortiza !== false ? parseFloat(contrato?.anticipo_pct || 0) : 0;
+                  const yaAplicado = cobrosVinculados.filter(cb => cb.forma_pago === "aplicacion_anticipo")
+                    .reduce((s, cb) => s + parseFloat(cb.monto || 0), 0);
                   const montoAnticipoProp = pctAnticipo > 0
-                    ? parseFloat(cert.total_periodo || cert.monto_periodo || 0) * pctAnticipo / 100
+                    ? parseFloat(cert.total_periodo || cert.monto_periodo || 0) * pctAnticipo / 100 - yaAplicado
                     : pendiente;
                   const montoAnticipoAplicar = Math.min(montoAnticipoProp, pendiente, anticipoDisponible);
                   return (
@@ -2017,7 +2022,7 @@ ${extraPagosSub}
                           <div style={{ fontSize: 18, fontWeight: 800, color: C.accent2, fontFamily: "'IBM Plex Mono',monospace" }}>
                             {fmt(cert.total_periodo || cert.monto_periodo)}
                           </div>
-                          <div style={{ fontSize: 11, color: C.muted }}>período · acum: {fmt(cert.monto_acumulado)}</div>
+                          <div style={{ fontSize: 11, color: C.muted }}>período · acum: {fmt(cert.total_acumulado ?? cert.monto_acumulado)}</div>
                         </div>
                       </div>
 
@@ -2034,7 +2039,7 @@ ${extraPagosSub}
                             {pendiente <= 0 && montoCobrado > 0 && (
                               <span style={{ fontSize: 12, color: C.green, fontWeight: 700, display:"flex", alignItems:"center", gap:3 }}><CheckCircle size={12} strokeWidth={2} /> Cobrado completo</span>
                             )}
-                            {pendiente > 0 && anticipoDisponible > 0 && (
+                            {pendiente > 0 && anticipoDisponible > 0 && montoAnticipoAplicar > 1 && (
                               <button
                                 onClick={() => aplicarAnticipo(cert, montoAnticipoAplicar)}
                                 title={pctAnticipo > 0
@@ -2058,7 +2063,7 @@ ${extraPagosSub}
                           <div style={{ fontSize: 12, color: C.muted }}>Sin cobros registrados para este certificado</div>
                         ) : cobrosVinculados.map(cb => (
                           <div key={cb.id} style={{ display: "flex", justifyContent: "space-between", padding: "5px 0", borderTop: `1px solid ${C.border}` }}>
-                            <div style={{ fontSize: 12 }}>{cb.fecha} · {cb.forma_pago} {cb.referencia ? `· ${cb.referencia}` : ""}</div>
+                            <div style={{ fontSize: 12 }}>{cb.fecha} · {cb.forma_pago === "aplicacion_anticipo" ? `Descuento del anticipo${pctAnticipo ? ` (${pctAnticipo}%)` : ""}` : cb.forma_pago} {cb.referencia ? `· ${cb.referencia}` : ""}</div>
                             <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
                               <span style={{ fontSize: 13, fontWeight: 700, color: C.green, fontFamily: "'IBM Plex Mono',monospace" }}>{fmt(cb.monto)}</span>
                               <button onClick={() => eliminarCobro(cb.id)} style={{ background: "none", border: "none", color: C.red, cursor: "pointer", fontSize: 14 }}>×</button>
@@ -2074,7 +2079,7 @@ ${extraPagosSub}
                 <div style={{ background: C.surface, border: `1px solid ${C.border}`, borderRadius: 10, padding: "12px 16px", display: "flex", justifyContent: "space-between" }}>
                   <div style={{ fontSize: 13, color: C.muted }}>Total certificado / Total cobrado</div>
                   <div style={{ display: "flex", gap: 20 }}>
-                    <span style={{ fontWeight: 700, color: C.accent2, fontFamily: "'IBM Plex Mono',monospace" }}>{fmt(certificados[certificados.length-1]?.monto_acumulado || 0)}</span>
+                    <span style={{ fontWeight: 700, color: C.accent2, fontFamily: "'IBM Plex Mono',monospace" }}>{fmt(certificados[certificados.length-1]?.total_acumulado ?? certificados[certificados.length-1]?.monto_acumulado ?? 0)}</span>
                     <span style={{ color: C.muted }}>/</span>
                     <span style={{ fontWeight: 700, color: C.green, fontFamily: "'IBM Plex Mono',monospace" }}>{fmt(cobros.reduce((s,cb) => s + parseFloat(cb.monto||0), 0))}</span>
                   </div>

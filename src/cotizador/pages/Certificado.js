@@ -3,6 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { getPresupuesto, getCertificados, getCertificado, crearCertificado } from '../api';
 import api from '../api';
 import MobileMenu from './MobileMenu';
+import ResumenCertificacion from '../../shared/ResumenCertificacion';
 import { ArrowLeft, Plus, FileText, Printer, Trash2, Edit2 } from 'lucide-react';
 import { localidadYFecha } from '../tenant';
 import '../print.css';
@@ -549,6 +550,8 @@ ${certEg ? `
               </>
             )}
           </div>
+
+          {certificados.length > 0 && <ResumenCertificacion presupuestoId={id} recarga={certificados} />}
 
           {certificados.length === 0 ? (
             <div className="empty"><h3>Sin certificados aún</h3><p>Creá el primer certificado de avance</p></div>
