@@ -298,6 +298,19 @@ export default function Certificado() {
         + dets.map(fila).join('')
         + `<tr><td class="b">Subtotal adicional</td><td class="n b">${fmt(suma('precio_total_item'))}</td><td></td><td></td><td></td><td class="n b">${fmt(suma('monto_periodo'))}</td><td class="n b">${fmt(suma('monto_acumulado'))}</td></tr>`;
     }).join('');
+    // Lo que el comitente paga por este certificado: el período con sus ajustes
+    // y menos la parte del anticipo que se le descontó.
+    const aj = ajustesPorCert[d.certificado?.numero] || {};
+    const subtotal = d.totales?.total_periodo || 0;
+    const descAnticipo = d.totales?.descuento_anticipo || 0;
+    const mayores = subtotal * (parseFloat(aj.mayores_costos_pct) || 0) / 100;
+    const fondo = subtotal * (parseFloat(aj.fondo_reparo_pct) || 0) / 100;
+    const multas = parseFloat(aj.multas) || 0;
+    const neto = subtotal + mayores - fondo - multas - descAnticipo;
+    // El anticipo corre sobre el contrato original, sin adicionales
+    const basePct = detBase.reduce((t,x)=>t+(parseFloat(x.monto_periodo)||0),0);
+    const pctAnt = basePct > 0 ? descAnticipo / basePct * 100 : 0;
+    const rotuloAnt = Math.abs(pctAnt - Math.round(pctAnt)) < 0.01 && pctAnt > 0 ? ` (${Math.round(pctAnt)}%${idsAdic.length ? ' del contrato original' : ''})` : '';
     const egresosSection = certEg ? `
       <div style="margin-top:28px;page-break-inside:avoid">
         <div style="border-bottom:2px solid #111;margin-bottom:10px;padding-bottom:6px">
@@ -324,7 +337,7 @@ th{background:#1a1a1a;color:#fff;padding:5px 8px;font-size:7.5pt;text-transform:
 th.r{text-align:right}
 td{padding:5px 8px;border-bottom:1px solid #e5e5e5;font-size:9pt;color:#111}
 tr:nth-child(even) td{background:#f9f9f9}
-.n{text-align:right;font-family:'Courier New',monospace}
+.n{white-space:nowrap;text-align:right;font-family:'Courier New',monospace}
 .m{color:#999}.b{font-weight:700}
 .res{border:1.5px solid #111;margin-bottom:20px}
 .res-h{background:#1a1a1a;color:#fff;padding:5px 10px;font-size:9pt;font-weight:700;text-transform:uppercase;letter-spacing:1px}
@@ -332,7 +345,7 @@ tr:nth-child(even) td{background:#f9f9f9}
 .blk{flex:1;padding:8px 10px;border-right:1px solid #ddd;text-align:center;background:#fff}
 .blk:last-child{border-right:none}
 .lbl{font-size:7pt;text-transform:uppercase;letter-spacing:.8px;color:#666;margin-bottom:3px}
-.val{font-size:13pt;font-weight:900;font-family:'Courier New',monospace;color:#111}
+.val{white-space:nowrap;font-size:13pt;font-weight:900;font-family:'Courier New',monospace;color:#111}
 .firmas{display:flex;justify-content:space-between;margin-top:50px;padding:0 10px}
 .firma{width:200px;text-align:center}
 .firma div{border-top:1px solid #333;padding-top:7px;font-size:9pt;color:#444}
@@ -347,7 +360,7 @@ footer{margin-top:16px;border-top:1px solid #ccc;padding-top:6px;display:flex;ju
   </div>
   <div class="meta">
     <div>${localidadYFecha(hoyStr)}</div>
-    ${d.certificado?.fecha?`<div>Fecha: ${new Date(d.certificado.fecha).toLocaleDateString('es-AR')}</div>`:''}
+    ${d.certificado?.fecha?`<div>Fecha: ${new Date(d.certificado.fecha.slice(0,10)+'T12:00:00').toLocaleDateString('es-AR')}</div>`:''}
   </div>
 </div>
 <table>
@@ -364,22 +377,17 @@ footer{margin-top:16px;border-top:1px solid #ccc;padding-top:6px;display:flex;ju
   </div>
 </div>
 ${(() => {
-  const aj = ajustesPorCert[d.certificado?.numero] || {};
-  const subtotal = d.totales?.total_periodo || 0;
-  const mayores = subtotal * (parseFloat(aj.mayores_costos_pct) || 0) / 100;
-  const fondo = subtotal * (parseFloat(aj.fondo_reparo_pct) || 0) / 100;
-  const multas = parseFloat(aj.multas) || 0;
-  const neto = subtotal + mayores - fondo - multas;
-  const tieneAjustes = mayores || fondo || multas || aj.nota;
+  const tieneAjustes = mayores || fondo || multas || aj.nota || descAnticipo > 0;
   if (!tieneAjustes) return '';
-  return '<table style="width:100%;border-collapse:collapse;margin-bottom:14px">' +
-    '<thead><tr><th colspan="2" style="background:#1a1a1a;color:#fff;padding:5px 8px;font-size:7.5pt;text-transform:uppercase;letter-spacing:.8px;text-align:left">Ajustes del certificado</th></tr></thead>' +
+  return '<table style="page-break-inside:avoid;width:100%;border-collapse:collapse;margin-bottom:14px">' +
+    '<thead><tr><th colspan="2" style="background:#1a1a1a;color:#fff;padding:5px 8px;font-size:7.5pt;text-transform:uppercase;letter-spacing:.8px;text-align:left">' + (descAnticipo > 0 ? 'Importe a cobrar' : 'Ajustes del certificado') + '</th></tr></thead>' +
     '<tbody>' +
     '<tr><td style="padding:5px 8px;border-bottom:1px solid #eee;font-size:9pt">Subtotal certificado</td><td style="padding:5px 8px;border-bottom:1px solid #eee;font-size:9pt;text-align:right;font-family:monospace">' + fmt(subtotal) + '</td></tr>' +
     (mayores > 0 ? '<tr><td style="padding:5px 8px;border-bottom:1px solid #eee;font-size:9pt">+ Mayores costos (' + aj.mayores_costos_pct + '%)</td><td style="padding:5px 8px;border-bottom:1px solid #eee;font-size:9pt;text-align:right;font-family:monospace">+ ' + fmt(mayores) + '</td></tr>' : '') +
     (fondo > 0 ? '<tr><td style="padding:5px 8px;border-bottom:1px solid #eee;font-size:9pt">− Fondo de reparo (' + aj.fondo_reparo_pct + '%)</td><td style="padding:5px 8px;border-bottom:1px solid #eee;font-size:9pt;text-align:right;font-family:monospace">− ' + fmt(fondo) + '</td></tr>' : '') +
     (multas > 0 ? '<tr><td style="padding:5px 8px;border-bottom:1px solid #eee;font-size:9pt">− Multas</td><td style="padding:5px 8px;border-bottom:1px solid #eee;font-size:9pt;text-align:right;font-family:monospace">− ' + fmt(multas) + '</td></tr>' : '') +
-    '<tr style="background:#f5f5f5;font-weight:700"><td style="padding:6px 8px;font-size:9.5pt">Importe neto del certificado</td><td style="padding:6px 8px;font-size:9.5pt;text-align:right;font-family:monospace">' + fmt(neto) + '</td></tr>' +
+    (descAnticipo > 0 ? '<tr><td style="padding:5px 8px;border-bottom:1px solid #eee;font-size:9pt">− Descuento del anticipo' + rotuloAnt + '</td><td style="padding:5px 8px;border-bottom:1px solid #eee;font-size:9pt;text-align:right;font-family:monospace">− ' + fmt(descAnticipo) + '</td></tr>' : '') +
+    '<tr style="background:#f5f5f5;font-weight:700"><td style="padding:6px 8px;font-size:' + (descAnticipo > 0 ? '11pt' : '9.5pt') + '">' + (descAnticipo > 0 ? 'Importe neto a cobrar' : 'Importe neto del certificado') + '</td><td style="padding:6px 8px;font-size:' + (descAnticipo > 0 ? '12pt' : '9.5pt') + ';text-align:right;font-family:monospace">' + fmt(neto) + '</td></tr>' +
     (aj.nota ? '<tr><td colspan="2" style="padding:5px 8px;font-size:8.5pt;color:#555;font-style:italic"><strong>Nota:</strong> ' + aj.nota + '</td></tr>' : '') +
     '</tbody></table>';
 })()}
@@ -389,8 +397,8 @@ ${certEg ? `
   <div style="font-size:11pt;font-weight:700;text-transform:uppercase;letter-spacing:1px">Total a pagar</div>
   <div style="display:flex;gap:32px;align-items:center">
     <div style="text-align:center">
-      <div style="font-size:7.5pt;text-transform:uppercase;color:#666;letter-spacing:.8px;margin-bottom:3px">Certificado de avance</div>
-      <div style="font-family:Courier New,monospace;font-size:13pt;font-weight:700">${fmt(d.totales?.total_periodo)}</div>
+      <div style="font-size:7.5pt;text-transform:uppercase;color:#666;letter-spacing:.8px;margin-bottom:3px">Certificado de avance${descAnticipo > 0 ? ' (neto)' : ''}</div>
+      <div style="font-family:Courier New,monospace;font-size:13pt;font-weight:700">${fmt(descAnticipo > 0 ? neto : d.totales?.total_periodo)}</div>
     </div>
     <div style="font-size:18pt;color:#888">+</div>
     <div style="text-align:center">
@@ -400,7 +408,7 @@ ${certEg ? `
     <div style="font-size:18pt;color:#888">=</div>
     <div style="text-align:center;border-left:2px solid #111;padding-left:20px">
       <div style="font-size:7.5pt;text-transform:uppercase;color:#666;letter-spacing:.8px;margin-bottom:3px">Total</div>
-      <div style="font-family:Courier New,monospace;font-size:16pt;font-weight:900">${fmt((d.totales?.total_periodo||0) + (certEg.total||0))}</div>
+      <div style="font-family:Courier New,monospace;font-size:16pt;font-weight:900">${fmt((descAnticipo > 0 ? neto : (d.totales?.total_periodo||0)) + (certEg.total||0))}</div>
     </div>
   </div>
 </div>` : ''}
@@ -601,6 +609,12 @@ ${certEg ? `
                         <div className="cert-cifra" style={{ textAlign: 'right', cursor: 'pointer' }} onClick={() => verDetalle(cert.numero)}>
                           <div style={{ fontSize: 10, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: 0.5 }}>Este período</div>
                           <div style={{ fontFamily: 'var(--mono)', fontSize: 16, fontWeight: 700, color: 'var(--precio)' }}>{fmt(cert.total_periodo)}</div>
+                          {cert.descuento_anticipo > 0 && (
+                            <div style={{ fontSize: 11, color: 'var(--muted)', lineHeight: 1.5 }}>
+                              <div>Anticipo: − {fmt(cert.descuento_anticipo)}</div>
+                              <div style={{ color: 'var(--text)', fontWeight: 700 }}>Neto: {fmt(cert.total_periodo - cert.descuento_anticipo)}</div>
+                            </div>
+                          )}
                         </div>
                         <div className="cert-divisor" style={{ width: 1, height: 36, background: 'var(--border)' }}></div>
                         <div className="cert-cifra" style={{ textAlign: 'right', cursor: 'pointer' }} onClick={() => verDetalle(cert.numero)}>
@@ -713,9 +727,13 @@ ${certEg ? `
                             ))}
                           </tbody>
                         </table>
-                        <div style={{ display: 'flex', gap: 24, marginTop: 16, paddingTop: 12, borderTop: '1px solid var(--border)', justifyContent: 'flex-end' }}>
+                        <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap', marginTop: 16, paddingTop: 12, borderTop: '1px solid var(--border)', justifyContent: 'flex-end' }}>
                           {[
                             { label: 'Total período', val: certDetalle.totales?.total_periodo, color: 'var(--precio)' },
+                            ...(certDetalle.totales?.descuento_anticipo > 0 ? [
+                              { label: 'Descuento anticipo', val: -certDetalle.totales.descuento_anticipo, color: 'var(--accent2)' },
+                              { label: 'Neto a cobrar', val: certDetalle.totales.total_periodo - certDetalle.totales.descuento_anticipo, color: 'var(--precio)' },
+                            ] : []),
                             { label: 'Total acumulado', val: certDetalle.totales?.total_acumulado, color: 'var(--warn)' },
                             { label: 'Avance global', val: null, extra: fmtPct(certDetalle.totales?.pct_avance_global), color: 'var(--accent)' },
                           ].map((t, i) => (
