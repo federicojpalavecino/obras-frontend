@@ -68,6 +68,7 @@ export default function Obra({ user } = {}) {
   const [contrato, setContrato] = useState(null);
   const [cobros, setCobros] = useState([]);
   const [anticipoDisponible, setAnticipoDisponible] = useState(0);
+  const [resumenCert, setResumenCert] = useState(null); // adicionales y anticipo, para el resumen impreso
   const [subcontratos, setSubcontratos] = useState([]);
   const [compras, setCompras] = useState([]);
   const [cuentaCorriente, setCuentaCorriente] = useState(null);
@@ -180,6 +181,7 @@ export default function Obra({ user } = {}) {
       const certsData = r6?.certificados || (Array.isArray(r6) ? r6 : []);
       setCertificados(certsData);
       api.get(`/presupuestos/${id}/anticipo-disponible`).then(r => setAnticipoDisponible(r.data?.disponible || 0)).catch(() => {});
+      api.get(`/presupuestos/${id}/resumen-certificacion`).then(r => setResumenCert(r.data)).catch(() => setResumenCert(null));
       api.get(`/presupuestos/${id}/panol`).then(r => setPanolObra(r.data)).catch(() => {});
       api.get(`/presupuestos/${id}/personal`).then(r => setPersonalObra(r.data)).catch(() => {});
       api.get(`/presupuestos/${id}/stock`).then(r => setStockObra(r.data || [])).catch(() => {});
@@ -636,6 +638,10 @@ export default function Obra({ user } = {}) {
   // corresponde. Un cobro puede venir de una etapa pactada, de un
   // certificado, ser un anticipo, o no estar atado a nada en particular.
   const conceptoDeCobro = (c) => {
+    if (c.forma_pago === "aplicacion_anticipo") {
+      const cert = certificados.find(x => x.id === c.certificado_id);
+      return `Descuento del anticipo${cert ? ` — Certificado Nº ${cert.numero}` : ""}`;
+    }
     if (c.es_anticipo) return "Anticipo / adelanto";
     if (c.desembolso_id) {
       const d = desembolsos.find(x => x.id === c.desembolso_id);
@@ -647,6 +653,12 @@ export default function Obra({ user } = {}) {
     }
     return c.nota || "Pago a cuenta";
   };
+
+  // Lo que entró de verdad ese día. Al aplicar el anticipo a un certificado,
+  // `monto` pasa a ser lo que queda sin descontar; el backend manda aparte lo
+  // recibido. Las aplicaciones valen 0: no son plata nueva.
+  const recibido = (c) => parseFloat(c.monto_recibido ?? c.monto ?? 0);
+  const cobrosRecibidos = cobros.filter(c => recibido(c) !== 0);
 
   const imprimirRecibo = (c, { conCobrosObra, conPagosSub } = {}) => {
     const tenant = presupuesto?.tenant || {};
@@ -714,7 +726,7 @@ export default function Obra({ user } = {}) {
 
 <div class="monto-box">
   <div class="monto-lbl">Recibí la suma de</div>
-  <div class="monto-val">${fmt(c.monto)}</div>
+  <div class="monto-val">${fmt(recibido(c))}</div>
 </div>
 
 <div class="section">
@@ -795,11 +807,42 @@ ${extraPagosSub}
     const cliente = presupuesto?.cliente || {};
     const hoy = new Date().toLocaleDateString("es-AR", { day: "2-digit", month: "long", year: "numeric" });
     const rotulo = porDesembolsos ? "Desembolsos devengados" : "Certificado acumulado";
-    const filas = cobros.map(c => `<tr>
+    const r = resumenCert || {};
+    const adicionales = r.adicionales || [];
+    const totalAdic = r.total_adicionales || 0;
+    // "A favor del cliente" mezcla dos cosas: el anticipo que falta descontar y
+    // lo que falta cobrar de los certificados. Si la obra descuenta el anticipo
+    // por certificado, van separadas.
+    const separar = !porDesembolsos && (r.anticipo_descontado || 0) > 0;
+    const pendCert = Math.abs(r.pendiente_certificados || 0) > 1 ? r.pendiente_certificados : 0;
+    const bloque = (lbl, val, color) => `<div class="blk"><div class="lbl">${lbl}</div><div class="val"${color ? ` style="color:${color}"` : ""}>${fmt(val)}</div></div>`;
+    const bloquesSaldo = separar
+      ? bloque("Anticipo a descontar", r.anticipo_sin_descontar, "#7c3aed")
+        + bloque(pendCert < 0 ? "Cobrado de más en certificados" : "Pendiente de cobro", Math.abs(pendCert), pendCert > 0 ? "#ef4444" : "#059669")
+      : bloque(aFavor > 0 ? "A favor del cliente" : "Saldo pendiente", aFavor > 0 ? aFavor : cc.saldo_pendiente,
+               aFavor > 0 ? "#7c3aed" : ((cc.saldo_pendiente || 0) > 0 ? "#ef4444" : "#059669"));
+    const tablaAdicionales = adicionales.length === 0 ? "" : `
+<h2>Adicionales</h2>
+<table>
+  <thead><tr><th>Adicional</th><th style="text-align:right">Monto</th><th style="text-align:right">Certificado</th><th style="text-align:right">Sin certificar</th></tr></thead>
+  <tbody>${adicionales.map(a => `<tr><td>${a.nombre}</td><td class="n">${fmt(a.total)}</td><td class="n">${fmt(a.certificado)}</td><td class="n">${fmt(a.total - a.certificado)}</td></tr>`).join("")}
+    <tr style="font-weight:700;background:#f8f9fa"><td>Presupuesto + adicionales</td><td class="n">${fmt(r.total_presupuesto)}</td><td></td><td></td></tr>
+  </tbody>
+</table>`;
+    const tablaAnticipo = !separar ? "" : `
+<h2>Anticipo</h2>
+<table>
+  <tbody>
+    <tr><td>Anticipo recibido</td><td class="n">${fmt(r.anticipo_cobrado)}</td></tr>
+    ${(r.certificados || []).filter(x => x.descuento_anticipo > 0).map(x => `<tr><td>Descontado en el Certificado Nº ${x.numero}</td><td class="n">− ${fmt(x.descuento_anticipo)}</td></tr>`).join("")}
+    <tr style="font-weight:700;background:#f8f9fa"><td>Pendiente de descontar</td><td class="n">${fmt(r.anticipo_sin_descontar)}</td></tr>
+  </tbody>
+</table>`;
+    const filas = cobrosRecibidos.map(c => `<tr>
       <td>${c.fecha ? new Date(c.fecha + "T12:00:00").toLocaleDateString("es-AR") : "—"}</td>
       <td>${conceptoDeCobro(c)}</td>
       <td style="text-transform:capitalize">${c.forma_pago || "—"}</td>
-      <td class="n">${fmt(c.monto)}</td>
+      <td class="n">${fmt(recibido(c))}</td>
     </tr>`).join("");
     const html = `<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8">
 <title>Resumen de cuenta — ${presupuesto?.nombre_obra}</title>
@@ -816,10 +859,12 @@ ${extraPagosSub}
   .blk:last-child { border-right: none; }
   .lbl { font-size: 9px; text-transform: uppercase; letter-spacing: 1px; color: #6b7280; margin-bottom: 5px; }
   .val { font-size: 17px; font-weight: 900; }
+  h2 { font-size: 13px; margin: 26px 0 0; break-after: avoid; }
   table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+  tr { break-inside: avoid; }
   th { font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px; color: #6b7280; padding: 6px 8px; text-align: left; border-bottom: 1px solid #e0e0e8; }
   td { padding: 6px 8px; font-size: 12px; border-bottom: 1px solid #f1f3f5; }
-  .n { text-align: right; font-family: 'Courier New', monospace; }
+  .n { white-space: nowrap; text-align: right; font-family: 'Courier New', monospace; }
   @media print { body { padding: 24px; } }
 </style></head><body>
 <div class="header">
@@ -833,9 +878,10 @@ ${extraPagosSub}
   <div class="res-h">Estado de cuenta</div>
   <div class="res-b">
     <div class="blk"><div class="lbl">Total presupuesto</div><div class="val">${fmt(total_pres)}</div></div>
+    ${totalAdic > 0 ? bloque(`Adicionales (${adicionales.length})`, totalAdic) : ""}
     <div class="blk"><div class="lbl">${rotulo}</div><div class="val" style="color:#7c3aed">${fmt(cc.total_devengado ?? cc.total_certificado)}</div></div>
     <div class="blk"><div class="lbl">Cobrado</div><div class="val" style="color:#059669">${fmt(cc.total_cobrado)}</div></div>
-    <div class="blk"><div class="lbl">${aFavor > 0 ? "A favor del cliente" : "Saldo pendiente"}</div><div class="val" style="color:${aFavor > 0 ? '#7c3aed' : ((cc.saldo_pendiente || 0) > 0 ? '#ef4444' : '#059669')}">${fmt(aFavor > 0 ? aFavor : cc.saldo_pendiente)}</div></div>
+    ${bloquesSaldo}
   </div>
 </div>
 
@@ -845,6 +891,8 @@ ${extraPagosSub}
     <tr style="font-weight:700;background:#f8f9fa"><td colspan="3">Total cobrado</td><td class="n">${fmt(cc.total_cobrado)}</td></tr>
   </tbody>
 </table>
+${tablaAnticipo}
+${tablaAdicionales}
 
 <div style="text-align:center;margin-top:60px;font-size:10px;color:#9ca3af">
   Emitido con FAIM OBRAS · ${hoy}
@@ -1049,13 +1097,13 @@ ${extraPagosSub}
             {cobros.length > 0 && (
               <div style={{ background: C.surface, border: `1px solid ${C.border}`, borderRadius: 12, padding: 16 }}>
                 <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 12 }}>Últimos cobros</div>
-                {cobros.slice(0, 5).map(c => (
+                {cobrosRecibidos.slice(0, 5).map(c => (
                   <div key={c.id} style={{ display: "flex", justifyContent: "space-between", padding: "8px 0", borderBottom: `1px solid ${C.border2}` }}>
                     <div>
                       <div style={{ fontSize: 13 }}>{c.forma_pago} {c.referencia ? `— ${c.referencia}` : ""}</div>
                       <div style={{ fontSize: 11, color: C.muted }}>{c.fecha} {c.nota ? `· ${c.nota}` : ""}</div>
                     </div>
-                    <div style={{ fontSize: 15, fontWeight: 700, color: C.green, fontFamily: "'IBM Plex Mono',monospace" }}>{fmt(c.monto)}</div>
+                    <div style={{ fontSize: 15, fontWeight: 700, color: C.green, fontFamily: "'IBM Plex Mono',monospace" }}>{fmt(recibido(c))}</div>
                   </div>
                 ))}
               </div>
@@ -1385,19 +1433,24 @@ ${extraPagosSub}
               </div>
             ) : (
               <div style={{ background: C.surface, border: `1px solid ${C.border}`, borderRadius: 12, overflow: "hidden" }}>
-                {cobros.map((c, i) => (
-                  <div key={c.id} style={{ display: "flex", alignItems: "center", gap: 16, padding: "12px 16px", borderBottom: i < cobros.length - 1 ? `1px solid ${C.border2}` : "none" }}>
+                {cobrosRecibidos.map((c, i) => (
+                  <div key={c.id} style={{ display: "flex", alignItems: "center", gap: 16, padding: "12px 16px", borderBottom: i < cobrosRecibidos.length - 1 ? `1px solid ${C.border2}` : "none" }}>
                     <div style={{ flex: 1 }}>
                       <div style={{ fontSize: 14, fontWeight: 600 }}>{c.forma_pago}</div>
                       <div style={{ fontSize: 12, color: C.muted }}>{c.fecha} · {conceptoDeCobro(c)}{c.referencia ? ` · Ref: ${c.referencia}` : ""}</div>
+                      {recibido(c) > parseFloat(c.monto || 0) + 1 && <div style={{ fontSize: 11, color: C.accent2 }}>Ya descontado en certificados: {fmt(recibido(c) - parseFloat(c.monto || 0))} · queda {fmt(c.monto)}</div>}
                       {c.creado_por_nombre && <div style={{ fontSize: 11, color: C.muted2 }}>Registró: {c.creado_por_nombre}</div>}
                     </div>
-                    <div style={{ fontSize: 18, fontWeight: 800, color: C.green, fontFamily: "'IBM Plex Mono',monospace" }}>{fmt(c.monto)}</div>
+                    <div style={{ fontSize: 18, fontWeight: 800, color: C.green, fontFamily: "'IBM Plex Mono',monospace" }}>{fmt(recibido(c))}</div>
                     <button onClick={() => imprimirRecibo(c)} title="Imprimir recibo"
                       style={{ background: "none", border: `1px solid ${C.border}`, borderRadius: 6, color: C.text, cursor: "pointer", padding: "4px 8px", display: "flex", alignItems: "center" }}>
                       <Printer size={13} strokeWidth={1.5} />
                     </button>
-                    <button onClick={() => eliminarCobro(c.id)} style={{ background: "none", border: `1px solid rgba(239,68,68,.3)`, borderRadius: 6, color: C.red, cursor: "pointer", padding: "4px 10px", fontSize: 13 }}>×</button>
+                    <button onClick={() => {
+                      // Borrarlo se llevaría solo el resto y dejaría colgados los descuentos
+                      if (recibido(c) > parseFloat(c.monto || 0) + 1) { showToast("Primero quitá los descuentos de este anticipo, en la pestaña Certificados"); return; }
+                      eliminarCobro(c.id);
+                    }} style={{ background: "none", border: `1px solid rgba(239,68,68,.3)`, borderRadius: 6, color: C.red, cursor: "pointer", padding: "4px 10px", fontSize: 13 }}>×</button>
                   </div>
                 ))}
                 <div style={{ padding: "10px 16px", background: C.surface2, display: "flex", justifyContent: "flex-end", gap: 8 }}>
@@ -2001,7 +2054,8 @@ ${extraPagosSub}
                   const yaAplicado = cobrosVinculados.filter(cb => cb.forma_pago === "aplicacion_anticipo")
                     .reduce((s, cb) => s + parseFloat(cb.monto || 0), 0);
                   const montoAnticipoProp = pctAnticipo > 0
-                    ? parseFloat(cert.total_periodo || cert.monto_periodo || 0) * pctAnticipo / 100 - yaAplicado
+                    // Sobre el contrato original: los adicionales no llevan anticipo
+                    ? (parseFloat(cert.total_periodo || cert.monto_periodo || 0) - parseFloat(cert.monto_adicionales || 0)) * pctAnticipo / 100 - yaAplicado
                     : pendiente;
                   const montoAnticipoAplicar = Math.min(montoAnticipoProp, pendiente, anticipoDisponible);
                   return (

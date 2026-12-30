@@ -68,6 +68,7 @@ export default function ResumenCertificacion({ presupuestoId, recarga }) {
                 <td style={{ ...td, fontFamily: "inherit", textAlign: "left" }}>
                   <div style={{ fontWeight: 600 }}>Certificado Nº {c.numero}</div>
                   <div style={{ fontSize: 11, color: C.muted }}>{c.fecha ? new Date(c.fecha + "T12:00:00").toLocaleDateString("es-AR") : ""} · avance {c.avance_pct.toFixed(1)}%</div>
+                  {c.monto_adicionales > 0 && <div style={{ fontSize: 11, color: C.muted }}>Incluye {fmt(c.monto_adicionales)} de adicionales{pct ? ", sin descuento de anticipo" : ""}</div>}
                 </td>
                 <td style={td}>{fmt(c.monto)}</td>
                 <td style={{ ...td, color: c.descuento_anticipo > 0 ? C.accent2 : C.muted }}>
@@ -93,6 +94,23 @@ export default function ResumenCertificacion({ presupuestoId, recarga }) {
       <div style={{ fontSize: 11, color: C.muted, marginTop: 6 }}>
         El subtotal cobrado suma el anticipo y lo cobrado de cada certificado. Lo que se cubrió con el anticipo figura en «Desc. anticipo».
       </div>
+
+      {(r.adicionales || []).length > 0 && (
+        <div style={{ marginTop: 12, borderTop: `1px solid ${C.border}`, paddingTop: 10 }}>
+          <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 4 }}>Adicionales{pct ? " (no llevan descuento de anticipo)" : ""}</div>
+          {r.adicionales.map(a => (
+            <div key={a.id} style={{ display: "flex", justifyContent: "space-between", gap: 12, fontSize: 12.5, padding: "4px 0" }}>
+              <span>{a.nombre}</span>
+              <span style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+                <span style={{ fontFamily: mono, fontWeight: 700 }}>{fmt(a.total)}</span>
+                <span style={{ display: "block", fontSize: 11, color: a.total - a.certificado > 1 ? C.warn : C.green }}>
+                  {a.total - a.certificado > 1 ? `Sin certificar: ${fmt(a.total - a.certificado)}` : "Certificado"}
+                </span>
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
 
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 12 }}>
         <div style={{ flex: "1 1 220px", background: C.surface2, borderRadius: 10, padding: "10px 12px" }}>

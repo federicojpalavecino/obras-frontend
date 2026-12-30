@@ -442,13 +442,13 @@ export default function ClientePortal({ user, clienteId, clienteNombre, onLogout
                 ) : (
                   <div style={card}>
                     <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 12 }}>Historial de cobros</div>
-                    {cobros.map(c => (
+                    {cobros.filter(c => parseFloat(c.monto_recibido ?? c.monto ?? 0) !== 0).map(c => (
                       <div key={c.id} style={{ display: "flex", justifyContent: "space-between", padding: "8px 0", borderBottom: "1px solid #f1f3f5" }}>
                         <div>
                           <div style={{ fontSize: 13 }}>{c.forma_pago}</div>
                           <div style={{ fontSize: 11, color: "#6b7280" }}>{fmtDate(c.fecha)} {c.referencia ? `· ${c.referencia}` : ""} {c.nota ? `· ${c.nota}` : ""}</div>
                         </div>
-                        <div style={{ fontWeight: 700, color: "#059669", fontFamily: "'IBM Plex Mono',monospace" }}>{fmt(c.monto)}</div>
+                        <div style={{ fontWeight: 700, color: "#059669", fontFamily: "'IBM Plex Mono',monospace" }}>{fmt(c.monto_recibido ?? c.monto)}</div>
                       </div>
                     ))}
                   </div>
