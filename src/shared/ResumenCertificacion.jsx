@@ -34,7 +34,8 @@ export default function ResumenCertificacion({ presupuestoId, recarga }) {
   return (
     <div style={{ background: C.surface, border: `1px solid ${C.border}`, borderRadius: 12, padding: 16, marginBottom: 16, color: C.text }}>
       <div style={{ display: "flex", gap: 16, flexWrap: "wrap", marginBottom: 14 }}>
-        <Kpi label="Presupuesto total" valor={r.total_presupuesto} />
+        <Kpi label="Presupuesto total" valor={r.total_presupuesto}
+             sub={r.total_adicionales > 0 ? `Incluye ${fmt(r.total_adicionales)} de adicionales` : null} />
         <Kpi label={pct ? `Anticipo cobrado (${pct}%)` : "Anticipo cobrado"} valor={r.anticipo_cobrado} color={C.accent2} />
         <Kpi label="Total certificado" valor={r.total_certificado} color={C.warn}
              sub={r.total_presupuesto > 0 ? `${(r.total_certificado / r.total_presupuesto * 100).toFixed(1)}% del presupuesto` : null} />

@@ -184,12 +184,13 @@ export default function Certificado() {
 
     if (certificados.length > 0) {
       try {
-        const ultimo = certificados[certificados.length - 1];
-        const res = await getCertificado(id, ultimo.numero);
-        res.data.detalles?.forEach(d => {
-          initAnteriores[d.linea_id] = parseFloat(d.pct_acumulado) || 0;
-          initAvances[d.linea_id] = 0;
-        });
+        // Todos y en orden, no solo el último: un adicional pudo certificarse
+        // antes y no figurar en el último certificado. Solo se cargan líneas
+        // que están en la lista, así no se manda una que no se ve.
+        const todos = await Promise.all(certificados.map(c => getCertificado(id, c.numero)));
+        todos.forEach(res => res.data.detalles?.forEach(d => {
+          if (d.linea_id in initAnteriores) initAnteriores[d.linea_id] = parseFloat(d.pct_acumulado) || 0;
+        }));
       } catch (e) { console.error(e); }
     }
 
@@ -286,7 +287,17 @@ export default function Certificado() {
     const hoyStr = new Date().toLocaleDateString('es-AR',{day:'2-digit',month:'long',year:'numeric'});
     // Obtener cert de egresos vinculado a este número si existe
     const certEg = certEgresosGuardados.find(ce => ce.certificado_num === d.certificado?.numero);
-    const rows = d.detalles?.map(det=>`<tr><td>${det.nombre_item||'—'}</td><td class="n">${fmt(det.precio_total_item)}</td><td class="n m">${fmtPct(det.pct_anterior)}</td><td class="n b">${fmtPct(det.pct_periodo)}</td><td class="n b">${fmtPct(det.pct_acumulado)}</td><td class="n b">${fmt(det.monto_periodo)}</td><td class="n b">${fmt(det.monto_acumulado)}</td></tr>`).join('');
+    const fila = det=>`<tr><td>${det.nombre_item||'—'}</td><td class="n">${fmt(det.precio_total_item)}</td><td class="n m">${fmtPct(det.pct_anterior)}</td><td class="n b">${fmtPct(det.pct_periodo)}</td><td class="n b">${fmtPct(det.pct_acumulado)}</td><td class="n b">${fmt(det.monto_periodo)}</td><td class="n b">${fmt(det.monto_acumulado)}</td></tr>`;
+    // Primero el presupuesto original y después cada adicional con su título
+    const detBase = (d.detalles||[]).filter(x=>!x.adicional_id);
+    const idsAdic = [...new Set((d.detalles||[]).filter(x=>x.adicional_id).map(x=>x.adicional_id))];
+    const rows = detBase.map(fila).join('') + idsAdic.map(aid=>{
+      const dets = d.detalles.filter(x=>x.adicional_id===aid);
+      const suma = k => dets.reduce((t,x)=>t+(parseFloat(x[k])||0),0);
+      return `<tr><td colspan="7" style="background:#ececec;font-weight:700;font-size:8pt;text-transform:uppercase;letter-spacing:.6px">Adicional — ${dets[0].adicional_nombre||''}</td></tr>`
+        + dets.map(fila).join('')
+        + `<tr><td class="b">Subtotal adicional</td><td class="n b">${fmt(suma('precio_total_item'))}</td><td></td><td></td><td></td><td class="n b">${fmt(suma('monto_periodo'))}</td><td class="n b">${fmt(suma('monto_acumulado'))}</td></tr>`;
+    }).join('');
     const egresosSection = certEg ? `
       <div style="margin-top:28px;page-break-inside:avoid">
         <div style="border-bottom:2px solid #111;margin-bottom:10px;padding-bottom:6px">
@@ -346,7 +357,7 @@ footer{margin-top:16px;border-top:1px solid #ccc;padding-top:6px;display:flex;ju
 <div class="res">
   <div class="res-h">Resumen del certificado</div>
   <div class="res-b">
-    <div class="blk"><div class="lbl">Total presupuesto</div><div class="val">${fmt(totalPresupuesto)}</div></div>
+    <div class="blk"><div class="lbl">${idsAdic.length ? 'Presupuesto + adicionales' : 'Total presupuesto'}</div><div class="val">${fmt(d.totales?.total_presupuesto ?? totalPresupuesto)}</div></div>
     <div class="blk"><div class="lbl">Este período</div><div class="val" style="font-size:15pt">${fmt(d.totales?.total_periodo)}</div></div>
     <div class="blk"><div class="lbl">Total acumulado</div><div class="val">${fmt(d.totales?.total_acumulado)}</div></div>
     <div class="blk"><div class="lbl">Avance global</div><div class="val">${fmtPct(d.totales?.pct_avance_global)}</div></div>
@@ -471,7 +482,9 @@ ${certEg ? `
     ...(presupuesto?.rubros?.flatMap(r => r.lineas) || []),
     ...adicionales.filter(a => a.estado === 'cerrado').flatMap(a => a.rubros?.flatMap(r => r.lineas) || [])
   ];
-  const totalPresupuesto = presupuesto?.totales?.total_precio_con_iva || 0;
+  const totalAdicionales = adicionales.filter(a => a.estado === 'cerrado')
+    .reduce((t, a) => t + (a.totales?.total_precio_con_iva || a.total_precio_con_iva || 0), 0);
+  const totalPresupuesto = (presupuesto?.totales?.total_precio_con_iva || 0) + totalAdicionales;
   const ultimoNumCert = certificados.length > 0 ? certificados[certificados.length - 1].numero : 0;
   const hoy = new Date().toLocaleDateString('es-AR', { day: '2-digit', month: 'long', year: 'numeric' });
 
@@ -525,6 +538,7 @@ ${certEg ? `
             <div>
               <div style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: 1, color: 'var(--muted)' }}>Total presupuesto</div>
               <div style={{ fontFamily: 'var(--mono)', fontSize: 22, fontWeight: 700, color: 'var(--precio)' }}>{fmt(totalPresupuesto)}</div>
+              {totalAdicionales > 0 && <div style={{ fontSize: 11, color: 'var(--muted)' }}>Incluye {fmt(totalAdicionales)} de adicionales</div>}
             </div>
             <div className="kpi-divisor" style={{ width: 1, background: 'var(--border)' }}></div>
             <div>
@@ -596,7 +610,7 @@ ${certEg ? `
                         <div className="cert-cifra" style={{ textAlign: 'right', minWidth: 60, cursor: 'pointer' }} onClick={() => verDetalle(cert.numero)}>
                           <div style={{ fontSize: 10, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: 0.5 }}>Avance</div>
                           <div style={{ fontFamily: 'var(--mono)', fontSize: 16, fontWeight: 700, color: 'var(--accent)' }}>
-                            {totalPresupuesto > 0 ? (cert.total_acumulado / totalPresupuesto * 100).toFixed(1) : 0}%
+                            {Number(cert.avance_total_pct || 0).toFixed(1)}%
                           </div>
                         </div>
                         <div className="cert-acciones" style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
@@ -687,7 +701,7 @@ ${certEg ? `
                               <tr key={i} style={{ borderBottom: '1px solid rgba(46,46,56,0.5)' }}>
                                 <td style={td}>
                                   <div style={{ fontSize: 12 }}>{d.nombre_item}</div>
-                                  <div style={{ fontSize: 10, color: 'var(--muted)', fontFamily: 'var(--mono)' }}>{d.categoria_nombre}</div>
+                                  <div style={{ fontSize: 10, color: 'var(--muted)', fontFamily: 'var(--mono)' }}>{d.adicional_nombre ? `Adicional — ${d.adicional_nombre}` : d.categoria_nombre}</div>
                                 </td>
                                 <td style={{ ...td, textAlign: 'right', fontFamily: 'var(--mono)', fontSize: 12, color: 'var(--precio)' }}>{fmt(d.precio_total_item)}</td>
                                 <td style={{ ...td, textAlign: 'right', fontFamily: 'var(--mono)', fontSize: 12, color: 'var(--muted)' }}>{fmtPct(d.pct_anterior)}</td>
@@ -1156,7 +1170,7 @@ ${certEg ? `
             <tbody>
               {certDetalle.detalles?.map((d, i) => (
                 <tr key={i} className="print-row-item">
-                  <td>{d.nombre_item}</td>
+                  <td>{d.nombre_item}{d.adicional_nombre ? ` (${d.adicional_nombre})` : ''}</td>
                   <td className="print-num print-col-precio">{fmt(d.precio_total_item)}</td>
                   <td className="print-num" style={{ color: '#888' }}>{fmtPct(d.pct_anterior)}</td>
                   <td className="print-num" style={{ fontWeight: 700 }}>{fmtPct(d.pct_periodo)}</td>
@@ -1173,7 +1187,7 @@ ${certEg ? `
             <div className="print-totales-body">
               <div className="print-total-block">
                 <div className="print-total-label">Total presupuesto</div>
-                <div className="print-total-val print-total-precio">{fmt(totalPresupuesto)}</div>
+                <div className="print-total-val print-total-precio">{fmt(certDetalle.totales?.total_presupuesto ?? totalPresupuesto)}</div>
               </div>
               <div className="print-total-block">
                 <div className="print-total-label">Este período</div>
