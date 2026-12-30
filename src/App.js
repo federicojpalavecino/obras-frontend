@@ -31,6 +31,7 @@ import Obra from "./pages/Obra";
 import Mensajes from "./pages/Mensajes";
 import DemoTour from "./components/DemoTour";
 import RegistroTour from "./components/RegistroTour";
+import Legales, { EnlacesLegales, RUTAS_LEGALES, TERMINOS_VERSION } from "./pages/Legales";
 import ResumenDemo from "./cotizador/pages/ResumenDemo";
 import Asistente from "./components/Asistente";
 import Deshacer from "./components/Deshacer";
@@ -165,16 +166,16 @@ function AvisoPagoFallido({ suscripcion, onCerrar }) {
 
 // ── Pantalla comercial post-registro ────────────────────────────────────────
 // Es la pantalla que convierte: se muestra UNA vez, apenas se crea la cuenta,
-// antes de entrar al sistema. Nada de reuniones acá — esa oferta se sacó del
-// flujo (ver prompt.py del bot). No hay trial en el auto-registro (el tenant
+// antes de entrar al sistema. Nada de reuniones, ni acá ni después de pagar: la
+// puesta en marcha se acompaña por WhatsApp (ver prompt.py del bot). No hay trial en el auto-registro (el tenant
 // arranca en "vencido"), así que no hay a dónde "probar primero": quien no
-// paga ahora, cierra sesión y vuelve cuando quiera. La agenda de la reunión
-// de tutoría aparece después, cuando ya pagó (ver AvisoAgendarReunion).
+// paga ahora, cierra sesión y vuelve cuando quiera.
 const WHATSAPP_COMPROBANTES = "5493625548783"; // mismo numero configurado en el bot (ADMIN_WHATSAPP_NUMBER)
 
 // "2026-11-30T23:59:00-03:00" → "30 de noviembre". Solo para mostrar una fecha real que
 // ya vino del servidor (suscripcion.promo_exclusiva_vence) — nunca se inventa acá.
 function fechaCorta(iso) {
+  if (!iso) return null; // new Date(null) da 1969, no un error
   try {
     return new Date(iso).toLocaleDateString("es-AR", { day: "numeric", month: "long", timeZone: "America/Argentina/Buenos_Aires" });
   } catch { return null; }
@@ -323,8 +324,8 @@ function PantallaVentaPostRegistro({ tenant, token, suscripcion, onContinuar, on
         <>
             {promoVigente && (
               <div style={{ display: "inline-flex", alignItems: "center", gap: 6, background: C.red, color: "#fff", fontSize: 12, fontWeight: 800, padding: "6px 14px", borderRadius: 20, margin: "0 auto 18px", animation: "faimPulse 1.8s ease-in-out infinite" }}>
-                <Zap size={13} strokeWidth={2.5} /> $ {precioPromo.toLocaleString("es-AR")}/MES LOS PRIMEROS {mesesPromo} MESES
-                {venceTexto ? ` · PROMO EXCLUSIVA HASTA EL ${venceTexto.toUpperCase()}` : ""}
+                <Zap size={13} strokeWidth={2.5} style={{ flexShrink: 0 }} /> {suscripcion.promo_descuento_pct ? `${suscripcion.promo_descuento_pct}% de descuento` : "Precio promocional"} {mesesPromo === 1 ? "en tu primer mes" : `en tus primeros ${mesesPromo} meses`}
+                {venceTexto ? `, hasta el ${venceTexto}` : ""}
               </div>
             )}
 
@@ -338,7 +339,7 @@ function PantallaVentaPostRegistro({ tenant, token, suscripcion, onContinuar, on
                     $ {precioPromo.toLocaleString("es-AR")}
                   </div>
                   <div style={{ fontSize: 12, color: C.muted }}>
-                    tus primeros {mesesPromo} meses, con cualquier medio de pago · después $ {precioBase.toLocaleString("es-AR")}/mes
+                    {mesesPromo === 1 ? "tu primer mes" : `tus primeros ${mesesPromo} meses`} · después $ {precioBase.toLocaleString("es-AR")}/mes, sin permanencia
                   </div>
                 </>
               ) : (
@@ -375,39 +376,6 @@ function PantallaVentaPostRegistro({ tenant, token, suscripcion, onContinuar, on
             </div>
           </>
       </div>
-    </div>
-  );
-}
-
-// ── Aviso para agendar la reunión de tutoría (solo post-pago) ──────────────
-function AvisoAgendarReunion({ token, onAgendada }) {
-  const [loading, setLoading] = useState(null); // slot en curso, o null
-  const [cerrado, setCerrado] = useState(false);
-  if (cerrado) return null;
-
-  const elegir = async (slot) => {
-    setLoading(slot);
-    try {
-      await api.post('/suscripcion/agendar-reunion', { slot }, { headers: { Authorization: `Bearer ${token}` } });
-      onAgendada(slot);
-    } catch { alert("No se pudo agendar. Probá de nuevo."); }
-    setLoading(null);
-  };
-
-  return (
-    <div className="aviso-arriba" style={{ background: "#eef2ff", borderBottom: "1px solid #c7d2fe", padding: "10px 16px", display: "flex", alignItems: "center", justifyContent: "center", gap: 14, flexWrap: "wrap", fontFamily: "'Syne', sans-serif" }}>
-      <span style={{ fontSize: 13, color: "#3730a3", display: "flex", alignItems: "center", gap: 6 }}>
-        <Calendar size={14} strokeWidth={2.5} /> Coordinemos tu reunión de tutoría para arrancar con todo:
-      </span>
-      <button onClick={() => elegir("martes_manana")} disabled={!!loading} style={{ padding: "6px 12px", borderRadius: 8, border: "1px solid #c7d2fe", background: "#fff", color: "#3730a3", fontWeight: 700, fontSize: 12.5, cursor: "pointer" }}>
-        {loading === "martes_manana" ? "..." : "Martes a la mañana"}
-      </button>
-      <button onClick={() => elegir("jueves_tarde")} disabled={!!loading} style={{ padding: "6px 12px", borderRadius: 8, border: "1px solid #c7d2fe", background: "#fff", color: "#3730a3", fontWeight: 700, fontSize: 12.5, cursor: "pointer" }}>
-        {loading === "jueves_tarde" ? "..." : "Jueves a la tarde"}
-      </button>
-      <button onClick={() => setCerrado(true)} aria-label="Cerrar" style={{ background: "none", border: "none", cursor: "pointer", color: "#3730a3" }}>
-        <X size={15} />
-      </button>
     </div>
   );
 }
@@ -730,23 +698,23 @@ function AppInner({user, tenant, onLogout, onTenantUpdate}) {
 // (pedido de Federico, 2026-11-11): no se borró nada (EntradaDemo, DemoPortal,
 // /demo/entrar en el backend siguen ahí para reconstruirlas), pero ningún link
 // viejo tiene que terminar en un error crudo ni intentar crear una sesión de
-// demo. Esto reemplaza esas rutas por una invitación real a la videollamada
-// comercial de 20 minutos, por el mismo WhatsApp que ya usa el bot.
+// demo. Esto reemplaza esas rutas por una invitación a pedir los videos por
+// el mismo WhatsApp que ya usa el bot.
 function DemoRetiradaComercial() {
   const msg = encodeURIComponent(
-    "Hola! Quería ver la demo de FAIM OBRAS. ¿Coordinamos una videollamada de 20 minutos para ver cómo presupuestar?"
+    "Hola! Quería ver cómo funciona FAIM OBRAS. ¿Me mandan los videos?"
   );
   return (
     <div style={{ background: "#f8f9fa", minHeight: "100dvh", display: "flex", alignItems: "center", justifyContent: "center", padding: 24, fontFamily: "'Syne', sans-serif" }}>
       <div style={{ width: "100%", maxWidth: 420, background: "#fff", borderRadius: 16, padding: 32, textAlign: "center", boxShadow: "0 10px 30px rgba(0,0,0,0.08)" }}>
         <div style={{ fontSize: 32, fontWeight: 800, color: "#059669", letterSpacing: "-1px", marginBottom: 10 }}>FAIM OBRAS</div>
         <div style={{ fontSize: 14, color: "#1a1a2e", lineHeight: 1.6, marginBottom: 22 }}>
-          Por ahora no tenemos la demo libre disponible, pero te mostramos en una videollamada
-          de 20 minutos cómo presupuestar con FAIM, sin ningún compromiso.
+          Por ahora esta demo no está disponible. Escribinos y te mandamos videos cortos
+          de cómo se presupuesta con FAIM.
         </div>
         <a href={`https://wa.me/${WHATSAPP_COMPROBANTES}?text=${msg}`} target="_blank" rel="noreferrer"
           style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8, width: "100%", boxSizing: "border-box", padding: 14, borderRadius: 12, border: "none", cursor: "pointer", background: "#25D366", color: "#fff", fontWeight: 800, fontSize: 15, textDecoration: "none", marginBottom: 14 }}>
-          <MessageCircle size={17} strokeWidth={2.5} /> Coordinar videollamada por WhatsApp
+          <MessageCircle size={17} strokeWidth={2.5} /> Pedir los videos por WhatsApp
         </a>
         <a href="/" style={{ fontSize: 13, color: "#6b7280" }}>Volver al inicio</a>
       </div>
@@ -820,8 +788,17 @@ export default function App() {
   const [regLoading, setRegLoading] = useState(false);
   const [anuncio, setAnuncio] = useState(null);
   const [recienRegistrado, setRecienRegistrado] = useState(false);
-  const [reunionAgendada, setReunionAgendada] = useState(false);
+  const [aceptaTerminos, setAceptaTerminos] = useState(false);
+  const [oferta, setOferta] = useState(null); // precio y promo vigentes, del servidor
   const [demoLoading, setDemoLoading] = useState(false);
+
+  // Solo hace falta en la pantalla de ingreso y registro. Si falla, no se muestra promo.
+  useEffect(() => {
+    if (user) return;
+    let vivo = true;
+    api.get('/demo/oferta').then(r => { if (vivo) setOferta(r.data); }).catch(() => {});
+    return () => { vivo = false; };
+  }, [user]);
 
   const checkSuscripcion = async () => {
     try {
@@ -1044,12 +1021,15 @@ export default function App() {
     if (!regEstudio.trim() || !regNombre.trim() || !email.trim() || !pass.trim()) {
       setError("Completá todos los campos"); return;
     }
+    if (!aceptaTerminos) {
+      setError("Para crear la cuenta tenés que aceptar los términos y la política de privacidad"); return;
+    }
     setRegLoading(true);
     try {
       const demoSesion = new URLSearchParams(window.location.search).get('demo_sesion');
       const atribucionDemo = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(demoSesion || '')
         ? { demo_sesion: demoSesion } : {};
-      const res = await api.post('/auth/register', { nombre_estudio: regEstudio.trim(), nombre_usuario: regNombre.trim(), email: email.toLowerCase().trim(), password: pass, ...atribucionDemo });
+      const res = await api.post('/auth/register', { nombre_estudio: regEstudio.trim(), nombre_usuario: regNombre.trim(), email: email.toLowerCase().trim(), password: pass, acepta_terminos: true, terminos_version: TERMINOS_VERSION, ...atribucionDemo });
       const data = res.data;
       if (data) {
         const token = data.token;
@@ -1070,7 +1050,10 @@ export default function App() {
       } else {
         setError(data.detail || "Error al registrarse");
       }
-    } catch { setError("Error de conexión"); }
+    } catch (e) {
+      const d = e.response?.data?.detail;
+      setError(typeof d === "string" ? d : "Error de conexión");
+    }
     setRegLoading(false);
   };
 
@@ -1131,6 +1114,12 @@ export default function App() {
     return <Presentacion />;
   }
 
+  // Términos, privacidad, arrepentimiento y baja: se leen sin cuenta ni sesión.
+  const rutaLegal = window.location.pathname.replace(/\/$/, "");
+  if (RUTAS_LEGALES.includes(rutaLegal)) {
+    return <Legales ruta={rutaLegal} />;
+  }
+
   // Demo del portal de clientes — también pública. Muestra con datos ficticios
   // lo que ve el cliente del estudio, sin pedir usuario.
   if (["/demo-portal", "/demo-portal/", "/portal-demo", "/portal-demo/"].includes(window.location.pathname)) {
@@ -1149,6 +1138,11 @@ export default function App() {
     return <ResultadoPago suscripcion={suscripcion} />;
   }
 
+  const promoAlta = oferta?.precio_promocional && oferta?.promo_descuento_pct ? {
+    pct: oferta.promo_descuento_pct, precio: oferta.precio_promocional, meses: oferta.meses_promo_mensual,
+    hasta: oferta.promo_hasta ? fechaCorta(oferta.promo_hasta) : null,
+  } : null;
+
   // Login / Registro screen
   // Show landing if accessing root without being logged in
   if (!user && window.location.pathname === '/landing') return <BrowserRouter><Landing /></BrowserRouter>;
@@ -1159,16 +1153,21 @@ export default function App() {
         <div style={{fontSize:42,fontWeight:800,color:"#059669",letterSpacing:"-1px",marginBottom:4}}>FAIM OBRAS</div>
         <div style={{fontSize:12,color:"#6b7280",marginBottom:20,fontFamily:"'IBM Plex Mono',monospace",letterSpacing:"2px"}}>GESTIÓN PARA ESTUDIOS Y EMPRESAS</div>
 
-        {/* La demo guiada está retirada temporalmente (ver DemoRetiradaComercial):
-            en su lugar, la invitación de menor fricción es coordinar la
-            videollamada de 20 minutos por WhatsApp. */}
-        <a href={`https://wa.me/${WHATSAPP_COMPROBANTES}?text=${encodeURIComponent("Hola! Quiero coordinar una videollamada de 20 minutos para ver cómo presupuestar con FAIM.")}`}
-          target="_blank" rel="noreferrer"
+        {/* La invitación es registrarse; las dudas se resuelven por WhatsApp. */}
+        {modo === "login" ? <>
+        <button onClick={()=>{setModo("registro");setError("");}}
           style={{width:"100%",boxSizing:"border-box",padding:"16px",marginBottom:10,borderRadius:14,border:"none",cursor:"pointer",background:"linear-gradient(135deg, #059669 0%, #047857 100%)",color:"#fff",fontFamily:"'Syne',sans-serif",fontWeight:800,fontSize:15.5,display:"flex",alignItems:"center",justifyContent:"center",gap:9,textDecoration:"none",animation:"faimDemoGlow 2.2s ease-in-out infinite"}}>
-          <MessageCircle size={20} strokeWidth={2.25} />
-          Coordinar videollamada de 20 minutos
-        </a>
-        <div style={{textAlign:"center",fontSize:11.5,color:"#9ca3af",marginBottom:22}}>Te mostramos cómo presupuestar con FAIM · sin compromiso</div>
+          <Zap size={19} strokeWidth={2.25} />
+          {promoAlta ? `Creá tu cuenta con ${promoAlta.pct}% de descuento` : "Creá tu cuenta"}
+        </button>
+        <a href={`https://wa.me/${WHATSAPP_COMPROBANTES}?text=${encodeURIComponent("Hola! Quiero saber cómo presupuestar con FAIM.")}`} target="_blank" rel="noreferrer"
+          style={{display:"block",textAlign:"center",fontSize:12,color:"#6b7280",marginBottom:14}}>¿Tenés dudas? Escribinos por WhatsApp</a>
+        </> : promoAlta && (
+          <div style={{background:"#f0fdf4",border:"1px solid #bbf7d0",borderRadius:12,padding:"14px 16px",marginBottom:18}}>
+            <div style={{fontSize:16,fontWeight:800,color:"#047857"}}>{promoAlta.pct}% de descuento {promoAlta.meses === 1 ? "en tu primer mes" : `en tus primeros ${promoAlta.meses} meses`}</div>
+            <div style={{fontSize:12.5,color:"#374151",marginTop:4,lineHeight:1.5}}>Pagás $ {promoAlta.precio.toLocaleString("es-AR")} y después $ {oferta.precio_mensual.toLocaleString("es-AR")} por mes, sin permanencia. Se aplica solo al crear tu cuenta.{promoAlta.hasta ? ` Hasta el ${promoAlta.hasta}.` : ""}</div>
+          </div>
+        )}
         <a href="/demo" style={{display:'block',textAlign:'center',color:'#047857',fontSize:12,fontWeight:600,marginBottom:22}}>O probá un presupuesto de ejemplo, sin registrarte →</a>
 
         {/* Tabs */}
@@ -1218,6 +1217,10 @@ export default function App() {
               <label style={{display:"block",fontSize:11,color:"#6b7280",marginBottom:6,fontWeight:600,letterSpacing:"1px",textTransform:"uppercase"}}>Contraseña</label>
               <input data-tour="reg-pass" value={pass} onChange={e=>setPass(e.target.value)} type="password" className="input" style={{width:"100%",boxSizing:"border-box"}} onKeyDown={e=>e.key==="Enter"&&registrar()}/>
             </div>
+            <label data-tour="reg-terminos" style={{display:"flex",alignItems:"flex-start",gap:10,fontSize:12.5,color:"#374151",lineHeight:1.5,marginBottom:12,cursor:"pointer"}}>
+              <input type="checkbox" checked={aceptaTerminos} onChange={e=>setAceptaTerminos(e.target.checked)} style={{width:18,height:18,marginTop:1,flexShrink:0,accentColor:"#059669"}}/>
+              <span>Leí y acepto los <a href="/terminos" target="_blank" rel="noreferrer" style={{color:"#047857"}}>términos y condiciones</a> y la <a href="/privacidad" target="_blank" rel="noreferrer" style={{color:"#047857"}}>política de privacidad</a>, incluido el tratamiento de mis datos personales.</span>
+            </label>
             {error&&<div style={{fontSize:13,color:"#f87171",marginBottom:12,textAlign:"center"}}>{error}</div>}
             <button data-tour="reg-crear" onClick={registrar} disabled={regLoading} className="btn btn-primary" style={{width:"100%",padding:"12px",marginTop:8,fontSize:15,justifyContent:"center",opacity:regLoading?0.7:1}}>
               {regLoading ? "Creando cuenta..." : "Crear cuenta y suscribirme"}
@@ -1225,6 +1228,7 @@ export default function App() {
             <RegistroTour />
           </>
         )}
+        <EnlacesLegales style={{marginTop:22}} />
       </div>
     </div>
   );
@@ -1238,6 +1242,8 @@ export default function App() {
   // se respeta `obras_promo_hasta` en localStorage, una ventana de 48hs
   // desde el registro para que la promo no se pierda por eso. Se limpia
   // sola una vez que el estudio ya pagó (plan_estado activo).
+  // Y si el servidor dice que le corresponde la promo, la ve siempre, aunque
+  // vuelva otro día o desde otro dispositivo.
   let promoVigente = false;
   try {
     const hasta = parseInt(localStorage.getItem("obras_promo_hasta") || "0", 10);
@@ -1245,7 +1251,7 @@ export default function App() {
     if (tenant?.plan_estado === "activo" && hasta) localStorage.removeItem("obras_promo_hasta");
   } catch {}
 
-  if (recienRegistrado || (promoVigente && user && suscripcion && suscripcion.trial_vencido)) {
+  if (recienRegistrado || ((promoVigente || suscripcion?.promo_vigente) && user && suscripcion && suscripcion.trial_vencido)) {
     return <PantallaVentaPostRegistro tenant={tenant} token={localStorage.getItem("obras_token")} suscripcion={suscripcion} onContinuar={() => setRecienRegistrado(false)} onLogout={handleLogout} />;
   }
 
@@ -1254,11 +1260,8 @@ export default function App() {
     return <SuscripcionVencida suscripcion={suscripcion} onLogout={handleLogout} />;
   }
 
-  // Trial banner wrapper. El aviso de agendar reunión va pegado cuando ya
-  // pagó y todavía no eligió horario — no hay reuniones previas al pago.
-  const mostrarAvisoReunion = tenant?.plan_estado === "activo" && !tenant?.reunion_slot && !reunionAgendada && !tenant?.es_demo;
-  const banner = (suscripcion && suscripcion.en_trial ? <TrialBanner diasRestantes={suscripcion.dias_restantes} /> : null) ||
-    (mostrarAvisoReunion ? <AvisoAgendarReunion token={localStorage.getItem("obras_token")} onAgendada={() => setReunionAgendada(true)} /> : null);
+  // Trial banner wrapper
+  const banner = suscripcion && suscripcion.en_trial ? <TrialBanner diasRestantes={suscripcion.dias_restantes} /> : null;
   const avisoPago = (user && suscripcion && suscripcion.aviso_pago_fallido && !avisoPagoCerrado)
     ? <AvisoPagoFallido suscripcion={suscripcion} onCerrar={() => setAvisoPagoCerrado(true)} /> : null;
 

@@ -59,6 +59,10 @@ export default function RegistroTour() {
             popover: { title: "Una contraseña", description: "La que quieras, para entrar la próxima vez.", side: "bottom" },
           },
           {
+            element: '[data-tour="reg-terminos"]',
+            popover: { title: "Términos y privacidad", description: "Leelos y marcá la casilla para poder crear la cuenta.", side: "top" },
+          },
+          {
             element: '[data-tour="reg-crear"]',
             popover: {
               title: "Y listo",

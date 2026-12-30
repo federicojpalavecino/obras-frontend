@@ -6,21 +6,14 @@
 // Desde acá se puede ir derecho a probar la demo guiada o a registrarse,
 // así que el precio y la promo ya están adentro, no solo en /precios.
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import api from '../cotizador/api';
 
 const PRECIO_BASE = 57000;
 const PRECIO_EXTRA = 7000;
-// Primeros 2 meses (cambio confirmado por Federico, 2026-11-11; antes 3) — mismo valor
-// que whatsapp_bot/config.PROMO_PRECIO. Página estática: si la promo se corta o cambia
-// de monto, actualizar acá también (no lee /suscripcion/estado, a diferencia de la
-// pantalla de checkout post-registro en App.js).
-const PRECIO_PROMO = 35000;
-const PROMO_MESES = 2;
+// La promo no se escribe acá: se lee de /demo/oferta, que es lo mismo que cobra el registro.
 const USUARIOS_BASE = 2;
-// Mismo número que usa el bot de WhatsApp (ADMIN_WHATSAPP_NUMBER / WHATSAPP_COMPROBANTES
-// en App.js) — las demos están retiradas temporalmente, así que sus CTAs coordinan la
-// videollamada comercial de 20 minutos en vez de abrir la demo.
-const WHATSAPP_COMERCIAL = "5493625548783";
-const WA_VIDEOLLAMADA = `https://wa.me/${WHATSAPP_COMERCIAL}?text=${encodeURIComponent("Hola! Quiero coordinar una videollamada de 20 minutos para ver cómo presupuestar con FAIM.")}`;
+// Mismo número que usa el bot de WhatsApp.
+const WA_CONSULTA = `https://wa.me/5493625548783?text=${encodeURIComponent("Hola! Quiero saber cómo presupuestar con FAIM.")}`;
 
 const CSS = `
 .pv{
@@ -777,6 +770,12 @@ const SLIDES = ['hero', 'problema', 'como', 'plazo', 'incluye', 'todo', 'precio'
 
 export default function Presentacion() {
   const [i, setI] = useState(0);
+  const [promo, setPromo] = useState(null);
+  useEffect(() => {
+    api.get('/demo/oferta').then(({ data: o }) => {
+      if (o.precio_promocional && o.promo_descuento_pct) setPromo({ pct: o.promo_descuento_pct, precio: o.precio_promocional, meses: o.meses_promo_mensual });
+    }).catch(() => {});
+  }, []);
   const n = SLIDES.length;
   const tocando = useRef(null);
   const trackRef = useRef(null);
@@ -840,8 +839,8 @@ export default function Presentacion() {
               desde cualquier pantalla.
             </p>
             <div className="ctas" style={{ '--i': 2 }}>
-              <a className="cta" href={WA_VIDEOLLAMADA} target="_blank" rel="noreferrer">Coordinar videollamada de 20 min →</a>
-              <a className="cta-2" href="/?registro=1">Registrarme →</a>
+              <a className="cta" href="/?registro=1">{promo ? `Registrarme con ${promo.pct}% de descuento →` : 'Registrarme →'}</a>
+              <a className="cta-2" href={WA_CONSULTA} target="_blank" rel="noreferrer">Consultar por WhatsApp →</a>
               <a className="cta-2" href="/demo">Probar un presupuesto de ejemplo →</a>
             </div>
             <div className="cifras" style={{ '--i': 3 }}>
@@ -933,13 +932,13 @@ export default function Presentacion() {
             <h2 style={{ '--i': 1 }}>Un plan. Todo adentro.</h2>
             <p className="sub" style={{ '--i': 2 }}>Nada de versiones básicas ni módulos aparte.</p>
             <div className="precio-card" style={{ '--i': 3 }}>
-              <span className="precio-promo">★ {pesos(PRECIO_PROMO)}/mes los primeros {PROMO_MESES} meses</span>
+              {promo && <span className="precio-promo">★ {promo.pct}% de descuento {promo.meses === 1 ? 'el primer mes' : `los primeros ${promo.meses} meses`}</span>}
               <div className="precio-num">
-                <span className="precio-tachado">{pesos(PRECIO_BASE)}</span>
-                <span className="precio-grande">{pesos(PRECIO_PROMO)}</span>
-                <span className="precio-unidad">POR MES · ARS</span>
+                {promo && <span className="precio-tachado">{pesos(PRECIO_BASE)}</span>}
+                <span className="precio-grande">{pesos(promo ? promo.precio : PRECIO_BASE)}</span>
+                <span className="precio-unidad">{promo && promo.meses === 1 ? 'EL PRIMER MES · ARS' : 'POR MES · ARS'}</span>
               </div>
-              <div className="precio-sub">IVA no incluido.</div>
+              <div className="precio-sub">{promo ? `Después, ${pesos(PRECIO_BASE)} por mes. ` : ''}IVA no incluido.</div>
               <ul className="precio-list">
                 <li><b>{USUARIOS_BASE} usuarios</b> del estudio incluidos, + {pesos(PRECIO_EXTRA)} c/u extra</li>
                 <li><b>Clientes sin límite</b>, sin costo adicional</li>
@@ -948,8 +947,8 @@ export default function Presentacion() {
               </ul>
             </div>
             <div className="ctas" style={{ '--i': 4, justifyContent: 'center' }}>
-              <a className="cta" href="/?registro=1">Registrarme con la promo →</a>
-              <a className="cta-2" href={WA_VIDEOLLAMADA} target="_blank" rel="noreferrer">Prefiero coordinar una llamada antes →</a>
+              <a className="cta" href="/?registro=1">{promo ? 'Registrarme con el descuento →' : 'Registrarme →'}</a>
+              <a className="cta-2" href={WA_CONSULTA} target="_blank" rel="noreferrer">Tengo una consulta →</a>
             </div>
           </div>
         </section>
@@ -960,12 +959,12 @@ export default function Presentacion() {
             <div className="tag" style={{ '--i': 0, justifyContent: 'center' }}>Empezá ahora</div>
             <h2 style={{ '--i': 1 }}>Probalo con una obra tuya</h2>
             <p className="lead" style={{ '--i': 2, margin: '0 auto' }}>
-              En una videollamada de 20 minutos armamos un presupuesto en vivo, delante
-              tuyo. O si ya sabés que es lo que necesitás, te registrás directo.
+              Creá tu cuenta y armá tu primer presupuesto real. Te acompañamos por
+              WhatsApp en la puesta en marcha.
             </p>
             <div className="ctas" style={{ '--i': 3, justifyContent: 'center' }}>
-              <a className="cta" href={WA_VIDEOLLAMADA} target="_blank" rel="noreferrer">Coordinar videollamada de 20 min →</a>
-              <a className="cta-2" href="/?registro=1">Registrarme →</a>
+              <a className="cta" href="/?registro=1">{promo ? `Registrarme con ${promo.pct}% de descuento →` : 'Registrarme →'}</a>
+              <a className="cta-2" href={WA_CONSULTA} target="_blank" rel="noreferrer">Consultar por WhatsApp →</a>
             </div>
             <div style={{ '--i': 4 }}>
               <a className="cta-3" href="https://wa.me/5493625548783" target="_blank" rel="noreferrer">

@@ -118,7 +118,7 @@ export default function DemoPresupuesto() {
     imprimirHTML(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Presupuesto de ejemplo · FAIM</title>
       <style>body{font:12px Arial,sans-serif;color:#1a1a2e;padding:28px}table{width:100%;border-collapse:collapse}th,td{padding:9px 7px;border-bottom:1px solid #e1e6e3;text-align:left}th{font-size:10px;text-transform:uppercase;background:#f1f5f3}.right,.print-num{text-align:right;white-space:nowrap}.print-header{padding:16px 0;border-bottom:2px solid #059669}.print-header-top,.print-totales-body,.print-footer{display:flex;justify-content:space-between;gap:16px}.print-empresa{font-size:21px;font-weight:bold}.print-titulo,.print-datos{margin-top:8px}.print-fecha{font-size:11px}.print-row-rubro{font-weight:bold;background:#eff6f2}.print-row-subtotal{font-weight:bold}.print-totales{margin-top:24px}.print-totales-header{font-weight:bold;padding-bottom:14px}.print-total-label{font-size:10px}.print-total-val{font-size:18px;margin-top:6px}.print-footer{margin-top:40px;font-size:9px;color:#666}.dv-print-aviso{color:#047857;border:1px solid #a7d6c1;padding:10px;font-size:10px}.dv-print-alcance{font-size:10px;color:#555}tr{break-inside:avoid}thead{display:table-header-group}@page{size:A4;margin:14mm}@media print{body{padding:0}}</style></head><body>${contenido}</body></html>`, { titulo: 'Presupuesto de ejemplo' });
   }
-  const mensajeWhatsApp = `Hola, probé la demo de FAIM con el ejemplo de ${escenario.nombre.toLowerCase()}. Quiero coordinar una videollamada para ver cómo presupuestar una obra mía.`;
+  const mensajeWhatsApp = `Hola, probé la demo de FAIM con el ejemplo de ${escenario.nombre.toLowerCase()}. Quiero saber cómo presupuestar una obra mía.`;
   const wa = `https://wa.me/5493625548783?text=${encodeURIComponent(mensajeWhatsApp)}`;
 
   return <div className="dv">
@@ -212,8 +212,8 @@ export default function DemoPresupuesto() {
       <div className="dv-feedback"><div role="status" aria-live="polite">{mensaje ? <><Check size={15} />{mensaje}</> : 'Valores ilustrativos para explorar el funcionamiento. No son precios de referencia de mercado.'}</div>
         {historial.length > 0 && <button onClick={() => { setEjemplo(historial[historial.length - 1]); setHistorial(h => h.slice(0, -1)); setMensaje('Cambio deshecho.'); }}><Undo2 size={14} /> Deshacer</button>}</div>
 
-      {paso === 'documento' && <section className="dv-close"><div><span className="dv-eyebrow">AHORA, CON UNA OBRA TUYA</span><h2>Ya viste el recorrido.<br />Llevémoslo a tu forma de trabajar.</h2><p>En una videollamada de 20 minutos te mostramos cómo armar tus presupuestos en FAIM. Si ya querés empezar, creá tu cuenta.</p></div>
-        <div className="dv-close-actions"><a className="dv-button dv-button-green" href={wa} target="_blank" rel="noreferrer" onClick={() => registrarAccion('whatsapp')}><MessageCircle size={18} /> Verlo con una obra mía <ArrowRight size={16} /></a>
+      {paso === 'documento' && <section className="dv-close"><div><span className="dv-eyebrow">AHORA, CON UNA OBRA TUYA</span><h2>Ya viste el recorrido.<br />Llevémoslo a tu forma de trabajar.</h2><p>Creá tu cuenta y armá un presupuesto real. Si te queda una duda, escribinos y la resolvemos por WhatsApp.</p></div>
+        <div className="dv-close-actions"><a className="dv-button dv-button-green" href={wa} target="_blank" rel="noreferrer" onClick={() => registrarAccion('whatsapp')}><MessageCircle size={18} /> Consultar por WhatsApp <ArrowRight size={16} /></a>
           <a className="dv-register" href={enlaceRegistro()} onClick={() => registrarAccion('registro')}>Quiero crear mi cuenta <ArrowRight size={15} /></a><span>Suscripción mensual · Sin permanencia</span></div></section>}
 
       <footer className="dv-footer"><span>FAIM OBRAS <span>·</span> Presupuestá con criterio.</span><a href="/presentacion">Conocer más de FAIM <ArrowRight size={13} /></a></footer>
