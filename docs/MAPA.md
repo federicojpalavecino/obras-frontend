@@ -82,6 +82,7 @@ no lo que hace.
 | **Presentación** | La página de venta animada, `/presentacion` | `pages/Presentacion.jsx` | Es el material de venta, no una sección del producto |
 | **Admin de plataforma** | Alta de tenants, catálogo global, pagos | `AdminSuperPanel.jsx` · API `/admin` (29) | Interno |
 | **Suscripción** | Cobro mensual por MercadoPago | API `/suscripcion` (5) | Interno |
+| **Registro y promo de alta** | Alta con términos obligatorios (guarda versión, fecha e IP en `aceptaciones_terminos`). La promo se define solo en `whatsapp_bot/config.py` (`PROMO_*`) y la web la lee de `/demo/oferta` | `App.js`, `src/pages/Legales.jsx` | Público |
 
 ## Quién ve qué
 
